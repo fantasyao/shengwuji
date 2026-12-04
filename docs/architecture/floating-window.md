@@ -1,10 +1,10 @@
 # 悬浮窗（闪念胶囊）架构与实现记录
 
-> 分支：`feature/floating-window` · 最近更新：2026-10-28 · 状态：**把手 + 数据链路 + 全屏透明面板/自适应胶囊 + 召唤式交互已打通**（音量键手势槽位召唤悬浮窗并自动展开、收起后可配置秒数自动彻底隐藏、显示时再触发立即隐藏、展开/收起推屏滑动动画；卡片标注换色、面板下拉刷新 WebDAV 同步、header 剪贴板一键存为笔记已落地（2026-10-28 起音量键手势也能直接存剪贴板，不展开面板）；把手支持长按拖动调整纵向位置；**悬浮窗整体为 Pro 付费功能**——设置页门禁 + 原生手势拦截双层，见"Pro 门禁"小节）
+> 分支：`feature/floating-window` · 最近更新：2026-11-10 · 状态：**把手 + 数据链路 + 全屏透明面板/自适应胶囊 + 召唤式交互已打通**（音量键手势槽位召唤悬浮窗并自动展开、收起后可配置秒数自动彻底隐藏、显示时再触发立即隐藏、展开/收起推屏滑动动画；卡片标注换色、面板下拉刷新 WebDAV 同步、header 剪贴板一键存为笔记已落地（2026-10-28 起音量键手势也能直接存剪贴板，不展开面板）；**系统分享文本静默落库（2026-11-09 起，不打开主 App，见「系统分享静默落库」小节）**；把手支持长按拖动调整纵向位置；**悬浮窗整体为 Pro 付费功能**——设置页门禁 + 原生手势拦截双层，见"Pro 门禁"小节）
 
 ## 功能概述
 
-系统级悬浮窗（锤子"闪念胶囊"样式），收起态为贴屏幕停靠缘（右缘为默认，可在设置页切换左缘，见"停靠侧左右切换"小节）的竖长**药丸双色胶囊把手**（窗口 28×88dp，胶囊本体向内缩一圈 ≈24×80dp 视觉缩小、触控面积不变；上半白/下半绿中间一道接缝横线，外围 1dp 细白描边与笔记卡片同款，⚡ 图标 + 竖排"闪记"居上半/下半两区，整体静置稍透明，默认垂直居中，**长按后可上下拖动调整位置**，见"把手长按拖动"小节；**视觉大小可在设置页三档调整（标准/小/迷你，迷你档只渲染闪电图标），竖线高度跟随缩**，见"把手大小档位"小节），点击或朝屏幕内侧滑动展开 300dp 宽侧栏面板（"随手记"日记列表）。
+系统级悬浮窗（锤子"闪念胶囊"样式），收起态为贴屏幕停靠缘（右缘为默认，可在设置页切换左缘，见"停靠侧左右切换"小节）的竖长**药丸双色胶囊把手**（窗口 28×88dp，胶囊本体向内缩一圈 ≈24×80dp 视觉缩小、触控面积不变；上半白/下半绿中间一道接缝横线，外围 1.5dp 细白描边与笔记卡片同款，⚡ 图标 + 竖排"闪记"居上半/下半两区，整体静置稍透明，默认垂直居中，**长按后可上下拖动调整位置**，见"把手长按拖动"小节；**视觉大小可在设置页三档调整（标准/小/迷你，迷你档只渲染闪电图标），竖线高度跟随缩**，见"把手大小档位"小节），点击或朝屏幕内侧滑动展开 300dp 宽侧栏面板（"随手记"日记列表）。
 
 基于 **TYPE_ACCESSIBILITY_OVERLAY** 窗口类型实现（不走 `SYSTEM_ALERT_WINDOW` 悬浮窗权限——该路径在小米/HyperOS 上被系统拦截），由无障碍服务 `VolumeKeyAccessibilityService` 创建窗口并承载独立 FlutterEngine 渲染。
 
@@ -82,6 +82,16 @@
 | （2026-10-27 本次提交） | **header 剪贴板一键存为笔记**（用户需求：悬浮窗顶部「新增」右边加剪贴按钮，点一下就把系统剪贴板最近一条内容直接存成笔记，省掉新增→粘贴→保存三步）——`OverlayPanelHeader` 新增 `onSaveClipboard` + `Icons.content_paste`（白图标，tooltip「剪贴板存为笔记」），顺序变为「新增 / 剪贴板 / 全部展开 / 打开随手记 / 语音速记」，空列表 4 个（展开照旧不渲染）；链路 `OverlayHome._saveClipboardToNote` → 新通道 `readClipboard` → Kotlin `readClipboardWithFocus` 读首条纯文本 → `insertDiary(trim)`（统一入口 min-1 置顶）→ `DiarySyncBridge.bump()` → 静默重查 + 新卡加入 `_expandedIds` → 原生 Toast「已保存到随手记」。⚠️ **Android 10+ 只允许有输入焦点的应用读剪贴板**，而展开面板刻意 `NOT_FOCUSABLE`：原生在非聚焦时临时摘掉该 flag → 等 `onWindowFocusChanged(true)`（最多 500ms）→ 读 `getPrimaryClip` → 立刻还原；**还原前比对当前 flags 是否仍为本次提权值**，避免把编辑态（focuspointer）/录音态窗口踢回不可聚焦。边界：空/非文本/系统拒绝统一 Toast 不落库；编辑中提示「先完成当前编辑」；录音转写中忽略；`_savingClipboard` 防连点（500ms 焦点等待窗口期比普通写库长）。新增 overlay_read_clipboard_test 3 例（通道契约）、header 测试改 8 例（多按钮渲染/顺序/回调接线）；模拟器 Android 16 实测点击后 DB 新行 sort_order=-14 置顶、面板新卡展开、Toast 正常；flutter analyze 0 error（172 issue = 基线 169 + 新增 3 条 print）+ flutter test 979 全过 + compileDebugKotlin 通过；详见「剪贴板存为笔记」小节 |
 | （2026-10-27 本次提交） | **面板按钮位置可切到底部**（用户需求：把悬浮窗顶部按钮切换到悬浮窗底部，便于单手操作）——设置页悬浮窗二级页「面板高度」后新增「按钮位置」两档 ChoiceChip（顶部 = 默认/历史行为，底部），prefs `overlay_panel_buttons_bottom`（bool，缺省 false，同走 Pro 门禁）。**关键：不能只挪按钮条**——面板是顶部锚定布局，只把 Column 里 header 挪到列表下方的话条目少时面板整体仍在屏幕上方、按钮停在半空；底部模式必须把面板锚点一起换成停靠侧下角（`OverlayConstants.panelAlignment` → bottomRight/bottomLeft），按钮条才真正贴到屏幕底部拇指区。布局差异全部收进纯函数：`panelHeaderPadding` 顶部避状态栏（top=40/bottom=4）/底部避导航栏（top=4/bottom=48），`panelListBottomPadding` 顶部 48/底部 8（导航栏由按钮条自身避让）；底部模式不叠加「面板高度」的顶部下压偏移（面板已贴底），列表限高仍按档位生效；大爆炸层 `topInset` 在底部模式回到只避让状态栏。读取方 `_refreshOverlayConfig`/`_scheduleAutoHide`（下一次状态转换生效），Kotlin 零改动；新增 overlay_panel_buttons_position_test 7 例（key/默认 + 锚点四向 + 内边距两模式 + 列表底距）；详见「按钮位置（顶部/底部）」小节 |
 | （2026-10-28 本次提交） | **音量键直接存剪贴板**（用户需求：把手势绑到音量键，按一下就把最近复制的内容存进随手记，不用先展开面板点剪贴按钮）——新动作 `overlay_clipboard_note`（Dart `VolumeGestureAction.overlayClipboardNote` ↔ Kotlin `ACTION_OVERLAY_CLIPBOARD_NOTE`，合法值 7→8），落库完全复用 header 的 `_saveClipboardToNote`（`haptic:false`，原生触发时已震一次）。⚠️ **不展开面板就没有可借焦点的窗口**（Android 10+ 读剪贴板需输入焦点）：浮窗已显示 → 复用现有窗走 `readClipboardWithFocus`；浮窗不存在 → 直建 `alpha=0 + NOT_TOUCHABLE` 临时隐藏窗（`showOverlay` 新增 `revealOnUiReady=false`，不置 `pendingVoiceMemoReveal`），Dart 回执 `clipboardNoteDone` 收窗 + 10s 超时兜底，收窗按 `clipboardNoteView` View 身份比对（等待期间重建的浮窗不误关）；`dartReady` 前挂起 `pendingClipboardNote` 补发（负载 `{ephemeral}`）；录音中先于 Pro 门禁 Toast 不建窗；新增 overlay_read_clipboard_test 3 例（saveClipboardNote 负载解析/clipboardNoteDone 方法名）+ volume_key_clipboard_note_action_test 3 例（4 行都提供该 chip/写 `volume_gesture_long_press_up`/Pro 未解锁不写 prefs 且弹窗）+ 配置 1 例；flutter analyze 0 error（175 issue = 基线 173 + 新增 2 条 print）+ flutter test 992 全过（985 基线 + 7）+ compileDebugKotlin 通过；⚠️ `alpha=0` 临时窗能否拿到输入焦点未真机验证（拿不到会 500ms 超时安全降级并收窗）；详见「剪贴板存为笔记·音量键入口」小节 |
+| （2026-10-30 本次提交） | **滑动删除两段式确认**（用户反馈：左滑删除虽有小胶囊可撤销，但 3 秒常常来不及点，误删后才发现——希望「第一次划走先把卡片正文换成『确定要删除么』，再划一次才真删」，并带取消按钮；选项仅在「滑动直接删除笔记」开启时可开）：①通用组件 `SwipeDismissCard` 新增 `onDismissIntercept`（异步钩子，默认 null = 历史单次划走零变化）——达阈值/快甩松手后**先 await 钩子再决定去向**，true 弹回原位不 shrink 不调 `onDismissed`、false 照常划走；判定期间卡片保持在手停处（不跳变），钩子抛异常按放行兜底；异步是为了让调用方能现场 reload prefs（动作型开关惯例），配套 `_dragSessionId` 会话序号让"等结果期间用户已开新拖拽"的旧判定作废；②`OverlayHome._onSwipeDeleteIntercept` 是唯一决策点：两开关（`overlay_swipe_delete_enabled` + 新增 `overlay_swipe_delete_confirm_enabled`）现场 reload 同开才启用，第一次划走把 id 入 `_swipeDeleteConfirmIds` + 排 `_swipeDeleteConfirmWindow`=8s 超时自动退出、返回 true 拦下，第二次划走清确认态返回 false 放行真删（**撤销胶囊仍保留，两段确认 + 3 秒撤销是双保险**）；已归档卡（划走=彻底删除的既有语义）与锁定打码卡（本来要先过认证）一律放行不套确认；③`OverlayDiaryCard` 新增 `isSwipeDeleteConfirming`/`onSwipeDeleteCancel`：确认态在 build 顶部早退，整卡（收起态与展开态都算）换成与收起态同款单行胶囊（同 margin/圆角/描边/阴影、`dangerAccent` 底色），内容 = 删除图标 + 「确定要删除？再滑一次」+ ✗ 紧凑 28dp 取消钮，**不走** AnimatedSwitcher/收卷运动学（提示要即时出现）；④清理挂点与 `_deleteConfirmIds` 同处（进编辑/收起完成/窗口移除/驻留终态/dispose），划走成功时随乐观移除一并摘计时器；⑤设置页「滑动操作」卡新增子开关，父开关关闭时置灰不可点、关父开关时子开关 prefs 一并写回 false（不留看不见的开态），同走 Pro 门禁；Kotlin 零改动；新增 swipe_dismiss_card_test 5 例（拦下/放行/两段全流程/钩子异常兜底/未达阈值不询问）+ overlay_swipe_delete_confirm_test 7 例（卡片确认态 4 + 设置子开关 3）；flutter analyze 0 error、flutter test 1004 全过；详见「滑动删除的两段式确认」小节 |
+| （2026-11-09 本次提交） | **系统分享文本静默落库**（用户需求：其他 App 分享文字到声物记不再打开主 App 界面，直接静默存进随手记）——MainActivity `handleShareIntent` 优先走 `trySaveSharedTextSilently`：无障碍服务在场（`VolumeKeyAccessibilityService.instance` 非空）→ 新公开方法 `saveSharedTextSilently(text)` **复用音量键剪贴板笔记的临时隐藏窗机制**（浮窗不存在时 `showOverlay(hidden=true, revealOnUiReady=false)` 直建 alpha=0 + NOT_TOUCHABLE 临时窗承载 overlay engine，登记/10s 超时/收窗全部复用 `clipboardNoteView` 同一套字段），受理成功 MainActivity 立即 `moveTaskToBack` 回到来源 App（分享意图的全新启动，不踩用户主动打开后息屏的 task 状态坑）；跨 engine 消息 `saveSharedNote`（负载 `{text, ephemeral}`，dartReady 前挂起 `pendingSharedNote*` 补发）→ Dart `OverlayHome._onSaveSharedNoteFromShare`：`insertDiary(trim)` + `DiarySyncBridge.bump()` + Toast「已存入声物记」，**不展开面板不进编辑**（用户拍板静默直接存，否掉弹出便签方案），编辑中不刷新列表（防重建打断，新行靠下次展开计数桥脏检查），处理完 finally 回执 `sharedNoteDone` 收窗（Kotlin 侧与 clipboardNoteDone 共用收窗判断）；两处刻意差异：不震动/不点屏（Toast 独立承担反馈）、**不做 Pro 门禁**（本入口替代的是主 App 免费保存 `saveSharedTextNote`，门禁会让免费用户分享退化）。回退链完整：服务未启用/未连接（分享冷启动服务可能尚未连接）/录音中/建窗失败 → 原 `notifyFlutterSharedText` 主 App 老路径零变化；Markdown 自动导出与悬浮窗手写笔记同现状（主 App 启动补漏）。新增 overlay_save_shared_note_test 4 例（负载解析/缺字段兜底/ephemeral 独立解析/sharedNoteDone 方法名——顺带修掉 `as String?` 对非字符串抛 TypeError 的防御缺陷）；flutter analyze 0 error + flutter test 1169 全过（1165 基线 + 4）+ compileDebugKotlin 通过；详见「系统分享静默落库」小节 |
+| （2026-11-10 本次提交） | **转写完成展开本次新增卡（置顶回归修复）**（用户反馈：有置顶笔记时新增语音笔记，展开的是置顶那条而不是刚新增的）——根因：`_loadDiaries` 转写完成后的「展开新卡」取 `data.first['id']`，依赖旧排序「is_archived ASC + created_at DESC 下新卡必为首条」；v21 置顶排序改为 `is_archived ASC, is_pinned DESC, …` 后置顶旧卡恒在首位，新卡落到置顶区下方的普通区顶部。修复：`OverlayVoiceMemoController` 占位入库成功即记 `_savedDiaryId`（`takeSavedDiaryId()` 读即清、`start()` 新一轮清空、收尾清 `_pendingDiaryId` 不动它），`OverlayHome._onVoiceMemoChanged` 转写完成分支取该 id 存 `_pendingExpandDiaryId`（int?，替换 bool `_expandFirstDiaryAfterLoad`），`_loadDiaries` 成功后经纯函数 `resolveTranscribedExpandId(data, id)` 命中才展开；无落库（空录音/落盘或入库失败）或行不在列表时不展开任何卡（旧逻辑此时会展开置顶旧卡）；`_resetFromNative` 同款防御清空。新增 overlay_transcribe_expand_test 4 例（置顶居首时展开落库 id 而非首条/无落库不展开/行缺失与空列表不展开/读即清）；flutter analyze 0 error + flutter test 全过 |
+| （2026-11-26 本次提交） | **胶囊白描边 1.0→1.5dp**（用户对比另一款闪念胶囊 App：其白边更厚更好看）——逐像素实测对方截图白边 = 5 物理 px，按该机屏幕密度折算 ≈1.5dp，`cardBorderWidth` 1.0→1.5；三处连带：①侧边把手静置同宽 1.5dp、拖动态反馈加粗改 2.0（原 1.5 会与静置同宽失去差量）；②置顶红尖端的层偏移（`right: -cardHPadding - cardBorderWidth/2`）与圆心（`centerX = cardBorderWidth/2`，原写死 0.5）改为随描边参数化，否则新白边在转角处会被红圆盘啃细；③迷你档把手净宽由 10 变 9（图标 9dp 与盒持平，闪电字形实际绘制小于盒）。布局补偿全部走 2×cardBorderWidth 表达式自动跟随，总高 46dp / 半高圆角不变量不变；单测补圆心参数化断言 + 弓形几何数值随半径更新（r 22→21.5）；flutter analyze 0 error + flutter test 全过 + compileDebugKotlin 通过 |
+| （2026-11-28 本次提交） | **录音胶囊内嵌实时声纹**（用户从 4 个 HTML 预览方案中选 A「胶囊内嵌声纹」：变长的同时看到真实音量起伏）——①采集：复用 `record` PCM 流，在既有 `_streamSub` 回调里逐块算 16-bit 小端 RMS（`OverlayVoiceMemoController.waveformLevelForPcm16`，静音取地板 0.1），100ms tick 把窗口均值与上一柱 35/65 平滑后入队，历史封顶 80 柱；不直接用 `extractPeaks`（按整段全局峰值归一，录音中不可知，轻声会被放大成满幅）；②映射固定增益 `pow(min(rms×8,1),0.65)`，新常量 `voiceMemoWave*`（height 24 / gain 8 / curve .65 / floor .1 / maxSamples 80）；③渲染 `VoiceWaveform` CustomPainter：柱宽/间距 3dp、高 4~24dp、透明度按新旧 .95→.35、最新柱贴停靠侧 + 2dp 红游标（#FF6B6B），仍在 44dp 胶囊内垂直居中；④录音第一帧即渲染声纹（起步宽 124→150dp、内容左右恒定 10dp 内边距，起始内容距停靠缘从首帧起固定；start 先垫 6 根地板柱填首个 100ms），静音倒计时文案更宽故倒计时期间隐藏声纹，胶囊上限 300 仍可见约 29 柱；`dockLeft` 整行镜像（游标靠左）；⑤`start/fail/_finishTranscribe` 统一清空声纹，不落盘/不进云同步；窗口 312×84、胶囊 44 与 Kotlin 副本零改动；新增 overlay_voice_waveform_test（PCM 映射 3 例 + 重绘判定 + 组件窄宽 + 胶囊内嵌/转写隐藏）；flutter analyze 0 error + flutter test 1265 全过；详见「录音声纹」小节 |
+| （2026-11-28 本次提交） | **录音胶囊去掉闪烁红点，mm:ss 改为 10 秒后淡入**（用户对比锤子原版：原版录音胶囊既无计时也无红点；同时红点此前存在左边距抖动问题）——①删除红点与对应 Blink AnimationController，`_RecordingCapsule` 由 StatefulWidget 退回 StatelessWidget，录音态不再常驻逐帧动画；②mm:ss 前 10 秒不渲染内容（槽宽 0，声纹占满内容区），第 10 秒起 600ms 淡入固定 30dp 槽、13 号字、白色 70%，声纹由 `Expanded` 平滑让位（只收掉最旧柱）；静音倒计时态仍整行换「N 秒后自动停」、不显示计时；③常量集中 `voiceMemoTimer*`（revealSeconds 10 / slotWidth 30 / fontSize 13 / opacity .7 / fade 600ms），`setElapsedForTest` 仅测试用；窗口 312×84、胶囊 44 与 Kotlin 副本零改动；组件测试补阈值边界（9.9s 隐藏、10s 淡入）与计时槽内边距双向镜像；flutter analyze 0 error + flutter test 1270 全过；详见「录音声纹」小节 |
+| （2026-11-28 本次提交） | **声纹起始平直段缩短**（用户反馈：开录时声纹前面约一厘米全是平的，希望只留一两格）——`start()` 垫底地板柱 6→2（新常量 `voiceMemoWaveSeedBars`），首帧仍不空窗，起始平直段由约 36dp 降到约 12dp，之后真实采样照常从停靠侧生长；窗口/胶囊/原生零改动；flutter analyze 0 error + flutter test 全过；详见「录音声纹」小节 |
+| （2026-11-29 本次提交） | **录音胶囊可切蓝色（方案 A）**（用户需求：录音中逐渐变长的黑色胶囊希望可换成 App 胶囊笔记默认蓝，设置页可选黑/蓝；用户从 HTML 预览三种蓝色里选「实心蓝 + 白描边」）——新增 `VoiceMemoCapsuleStyle { black, blue }` 与 `VoiceMemoCapsuleStyleVisuals`（blue = `defaultCardColor` #6F9AF0 实心 + 1.5dp 白 92% 描边，白字/白声纹不变；black 维持历史黑 72% 无描边），prefs `overlay_voice_memo_capsule_style`（枚举名，缺省 black，坏串兜底）；录音胶囊、停止提示（描边 1dp）、转写胶囊三处从 `OverlayVoiceMemoBar.capsuleStyle` 同源取色；悬浮窗设置「把手主题」下方新增「录音胶囊配色」两项 ChoiceChip（色点小圆预览，Pro 门禁同其他外观项），读取方 `_refreshOverlayConfig`（开录前调用），下次打开/展开生效；几何（44 高/22 圆角/停止区 44/12 边距/窗口 312×84）与 Kotlin 零改动；新增解析与蓝色描边、提示/转写同步换色 3 例；flutter analyze 0 error + flutter test 全过；详见「录音胶囊配色」小节 |
+| （2026-11-29 本次提交） | **录音胶囊端头加聊天气泡小尾巴（方案 B）**（用户先给微信气泡参考、要求「末尾正中凸起一下」，再从 HTML 预览（[docs/previews/voice-capsule-tail.html](../previews/voice-capsule-tail.html)）选 5dp 含蓄版）——①新增 `voiceMemoTailReach=5` / `voiceMemoTailHalfBase=6`：贴屏端正中一个 5dp 尖凸，基底对称落在中轴 22 上下，不撑高度（胶囊 44/提示间距 3/窗口 312×84 与 Kotlin 副本零改动）；②新增 `VoiceMemoCapsuleShell`（`buildVoiceMemoCapsulePath` 纯函数 + 画笔）：圆角矩形与三角尖 `Path.combine(union)` 成一条轮廓，一次填色；蓝色 1.5dp 白描边只描外轮廓（接缝不露白线），投影改路径 `blur 5` + offset ±2 近似旧 boxShadow；③录音与转写两态共用同一外壳，状态切换不丢尾巴；底色/描边仍走 `VoiceMemoCapsuleStyle`，停止提示胶囊不参与；④测试改按外壳断言配色并补路径左右镜像/尖端中轴/不涨高/140·150·300 宽一致 3 例；flutter analyze 0 error + flutter test 1276 全过；详见「胶囊端头小尾巴」小节 |
+| （2026-11-11 本次提交） | **悬浮窗自导出 Markdown + 主 App 补漏**（用户需求：只在悬浮窗记、不进主 App，也要在 Obsidian 里立刻看到 md）——①SAF 通道双挂：`SafExtAccess.channelName` 由 overlayMain 切到 `com.shengwuji.app/accessibility_overlay`（机制同 CalendarEventActions 的双通道），无障碍 Service 通道补 `safReadText/safWrite/safDelete/safReadBinary` 四方法直接转调 `SafAccessHelper`（只用 Context + ContentResolver，不需要 Activity）；②overlayMain 挂 `DbHelper.onDiaryContentChanged`——静态钩子按 isolate 各一份，主 App 那份对浮窗写库不生效，不补挂的话 SAF 通道即使通了也没人触发导出；浮窗语音速记/剪贴板笔记/系统分享/编辑落地后 0.1~1s 写 md；③悬浮窗 engine 的 prefs 是常驻缓存 → 新增 `DiaryMarkdownExporter.crossEnginePrefs`（overlayMain 置 true），exportPending 每轮先 reload，否则看不到主 App 里新选的导出目录/开关；④方案 A 兜底：主 App resumed / 打开随手记 / 切到日记 tab 时 `_supplementMarkdownExport()`（500ms 防抖）补一轮，覆盖浮窗 engine 被系统销毁（SAF 写一半）、写失败、历史积压；⑤双 engine 可能同时导同一行——safWrite 同名精确覆盖 + markDiaryExported 幂等，最坏多写一次，不会产生「(1).md」；新增 SafExtAccess 通道切换测试 2 例；flutter analyze 0 error + flutter test 全过 + compileDebugKotlin 通过；详见「悬浮窗自导出 Markdown」小节 |
 
 ## 核心架构
 
@@ -106,7 +116,7 @@
 
 | Channel | 方向 | 用途 | 状态 |
 |---|---|---|---|
-| `com.shengwuji.app/accessibility_overlay` | **双向**（overlay Dart ↔ 原生服务） | Dart→原生：resizeOverlay / updateFlag / closeOverlay / **dartReady**（握手）/ copyText / shareText / **launchApp**（AI 对话拉起，见"卡片 AI 对话按钮"小节）；原生→Dart：**expand**（自动展开）/ **reset**（隐藏后复位）。服务端在 Kotlin L391-421 | ✅ 正常（2026-08-26 起双向） |
+| `com.shengwuji.app/accessibility_overlay` | **双向**（overlay Dart ↔ 原生服务） | Dart→原生：resizeOverlay / updateFlag / closeOverlay / **dartReady**（握手）/ copyText / shareText / **launchApp**（AI 对话拉起，见"卡片 AI 对话按钮"小节）/ **safReadText / safWrite / safDelete / safReadBinary**（Markdown 导出，2026-11-11 起浮窗自导出）；原生→Dart：**expand**（自动展开）/ **reset**（隐藏后复位）。服务端在 Kotlin L391-421 | ✅ 正常（2026-08-26 起双向；saf 四方法 2026-11-11 补挂） |
 | `com.shengwuji.app/overlay_bridge` | ~~overlay Dart ↔ 主 isolate~~ | ~~queryDiaries 日记数据查询~~ | 🗑 **已废弃**（2026-08-24 改为 overlay engine 直连 sqflite，见"数据链路"小节） |
 | 主 CHANNEL（MainActivity） | 主 Dart ↔ 原生 | ~~设置页 `showAccessibilityOverlay` 开关 → `Service.showOverlay()`~~ | 🗑 已废弃（2026-08-29 随 4 手势槽位重构删除 `showAccessibilityOverlay` / `hideAccessibilityOverlay` / `openOverlaySettings` 三个方法及设置页浮窗测试按钮；浮窗显示/隐藏只剩无障碍服务手势槽位一条链路） |
 
@@ -130,7 +140,7 @@
 
 - Dart（[overlay_state_controller.dart](../../lib/overlay/overlay_state_controller.dart) `panelSize`）：展开态返回 `Size(-1, -1)`；收起态返回 28×88dp（具体值）
 - Kotlin（`resizeOverlay`）：`width/height == -1` → 均 `MATCH_PARENT` 铺满全屏
-- **面板占屏宽 72%** 由 Dart 侧 `_buildPanel` 的 `LayoutBuilder + Stack` 绘制控制（空白区 `Positioned.fill` 垫满窗口 + 72% 宽面板贴右上、高度随内容自适应），比例唯一真值是 `OverlayConstants.expandedWidthRatio`（0.72），Kotlin 不再持有比例
+- **面板占屏宽 72%** 由 Dart 侧 `_buildPanel` 的 `LayoutBuilder + Stack` 绘制控制（空白区 `Positioned.fill` 垫满窗口 + 72% 宽面板贴右上、高度随内容自适应），比例唯一真值是 `OverlayConstants.expandedWidthRatio`（0.72），Kotlin 不再持有比例。**收起态放宽一个字宽（2026-11-07 用户要求：长文本收起胶囊多显示一个字再省略）**：面板宽与收起卡上限（`collapsedCardMaxWidth`）同加 `一个收起字号宽`（字号 × 档位 × 系统字体缩放）——两者必须同加（卡上限 = 面板宽 - 28 margin，只加卡上限会溢出面板被裁）；面板透明无背景，放宽只体现在卡片上。有卡展开时面板仍按 0.92 比例，不受影响
 - gravity 随高度切换：展开（MATCH_PARENT）用 `Gravity.END`；收起（88dp 把手）用 `Gravity.CENTER_VERTICAL or Gravity.END`（把手必须垂直居中）
 
 **根因（为什么不能在 Dart 侧算尺寸）**：overlay engine 里 `PlatformDispatcher.instance.views.first.physicalSize` 是**悬浮窗窗口自身尺寸**而非屏幕尺寸——收起态窗口只有 28×88dp，Dart 侧算"屏高 × 0.85"会得到 88×0.85≈75dp 的扁条窗口，导致展开面板一直是 ~300×75dp（一条卡片都放不下的那个 bug）。屏幕真实尺寸只有原生 WindowManager 拿得到。
@@ -142,7 +152,7 @@
 - **⚠️ 两个触摸相关的关键事实**（2026-08-25 教训）：
   1. GestureDetector 包透明区域（如 `SizedBox.expand`）必须显式 `behavior: HitTestBehavior.opaque`，默认 `deferToChild` 对透明 child 永远不命中 hit-test，手势静默失灵（曾导致空白区收不起、展开即整屏触摸死锁，`47b1c87` 修复）
   2. 展开态窗口没有 `FLAG_NOT_TOUCHABLE`，FlutterView 在窗口层面一律消费触摸（与 Dart 层 hit-test 结果无关）——展开面板本质是**模态层**，底下 App 收不到触摸，用户唯一自救通道是空白区收起手势；未来若要触摸透传，需原生侧动态加 `FLAG_NOT_TOUCHABLE` + 空白区手势改原生处理
-- 卡片（[overlay_diary_card.dart](../../lib/overlay/widgets/overlay_diary_card.dart)）：横向长纵向短胶囊，固定高 46dp 全圆角，白字单行左对齐（字号 15），间距 10dp，轻阴影；1dp 细白描边（`OverlayConstants.cardBorderWidth`，2026-09-04 对齐闪念原型"彩色胶囊+白描边+柔影"分层——原型采样的 3 层边缘像素是白边两侧抗锯齿混色非 3 条描边。⚠️ Border.all 计入 Container 有效内边距，宽度/高度估算三处已同步 ±2×border 补偿，收起态内层 minHeight 补偿维持总高=46 不变量）
+- 卡片（[overlay_diary_card.dart](../../lib/overlay/widgets/overlay_diary_card.dart)）：横向长纵向短胶囊，固定高 46dp 全圆角，白字单行左对齐（字号 15），间距 10dp，轻阴影；1.5dp 细白描边（`OverlayConstants.cardBorderWidth`：2026-09-04 按闪念原型"彩色胶囊+白描边+柔影"分层定为 1dp——原型采样的 3 层边缘像素是白边两侧抗锯齿混色非 3 条描边；2026-11-26 用户对比另一款闪念胶囊、实测其白边 5px≈1.5dp 更好看，加厚至 1.5dp。⚠️ Border.all 计入 Container 有效内边距，宽度/高度估算三处已同步 ±2×border 补偿，收起态内层 minHeight 补偿维持总高=46 不变量；置顶红尖端的层偏移/圆心随本值参数化）
 - **收起态内容纵向居中**（2026-09-02 贴顶回归修复）：靠收起分支 Row 外包 `ConstrainedBox(minHeight: cardHeight)` 撑满胶囊高度实现（Row 自身 crossAxisAlignment.center 居中）——外层 Switcher 的 Stack 锚点 topRight 只服务过渡动画的旧内容顶缘连续，不能让裸 Row 直接靠它定位（Row 比 Stack 矮会贴顶，a36800b 引入、真机反馈"胶囊变粗内容挤在顶部"）
 - **卡片宽度自适应**：`BoxConstraints(minWidth: 60, maxWidth: 面板宽-28)`——短内容短胶囊、超长省略号，左对齐排列
 - **固定默认色 + 标注换色**（2026-09-02 起，替代旧的 index % 6 轮换色板）：无标注活跃卡恒用 `OverlayConstants.defaultCardColor`（#6F9AF0）；标注后整卡换该槽位配置色（4 槽位外观唯一真值在 [lib/utils/diary_tag.dart](../../lib/utils/diary_tag.dart) 的 `DiaryTagStyles`，2026-10-22 起可在设置页「外观 → 标签外观」换图标/颜色，主 App 日记页小色点与网页端共用）；已归档卡片不参与取色，固定灰 + 删除线（归档卡允许标注入库，恢复后显示标注色）。4 个标注按钮 2026-09-22 起一级直出展开卡时间行（时间文本后紧凑排列；首版底条入口→二级选择态的两步交互已删除），详见"卡片标注"小节
@@ -226,7 +236,7 @@
 - **原生位移计算**：`params.y = 基线 + dpToPx(dy)`，clamp 到 `±(屏高 - 窗高)/2`（窗口完整留在屏内；MATCH_PARENT 高度时 y 无语义直接跳过）。不逐帧累加，丢一条中间消息也不偏
 - **恢复与位置分流**（2026-09-11 用户真机反馈定夺）：把手/贴边竖线始终停在拖存位置，语音胶囊窗口与展开的笔记面板**位置恒定**（最初版本胶囊/全屏窗口都沿用把手拖后的 y，真机验证否决——录音胶囊漂到屏幕上方、全屏面板被推离屏幕顶部露空）。实现上 y 不在窗口实例间沿用，每次 resize/建窗都重设：胶囊尺寸（312×84）与展开全屏（哨兵 -1，`FLAG_LAYOUT_NO_LIMITS` 下全屏帧同样会被 y 推偏）→ y=0；其余非全屏（把手/贴边竖线）→ `handleYOffsetPxClamped`（读落盘偏移 + clamp 屏内，旋转等屏高变化兜底）。语音胶囊/面板会话把 y 归零后，收起回把手从这里取回原位置
 - **拖动只作用于把手**：`dragHandle` / `endHandleDrag` 以「窗口宽 == 把手宽（HANDLE_WIDTH_DP=28）」为守卫——拖动中旬被打断进语音胶囊（窗口已 resize 成 312×84）时，Dart 组件尚未随帧移除、在途的拖动消息不得挪动胶囊，残留的收尾也不得把胶囊的居中位置覆盖进拖存档
-- **交互细节**：拖动开始暂停自动隐藏计时（`_hideScheduleGeneration++`，否则计时到期会在指下缩成竖线）+ tick 震感；松手/取消恢复计时（`_scheduleAutoHide` 内部守卫挡掉录音/转写场景）；拖动态视觉 = 满不透明（静置态 0.93）+ 白描边加粗 1.5（静置态已常驻 1dp 卡片同款白描边，2026-09-13 起，拖动反馈改为"透明度回满 + 描边加粗"的差量；刻意不用放大——放大超出 28×88 窗口会被窗口边缘硬裁剪，同"无 boxShadow"决策）；点按展开与长按拖动由 Flutter 手势竞技场自然分流，互不影响
+- **交互细节**：拖动开始暂停自动隐藏计时（`_hideScheduleGeneration++`，否则计时到期会在指下缩成竖线）+ tick 震感；松手/取消恢复计时（`_scheduleAutoHide` 内部守卫挡掉录音/转写场景）；拖动态视觉 = 满不透明（静置态 0.93）+ 白描边加粗 2.0（静置态已常驻 1.5dp 卡片同款白描边，2026-09-13 起，拖动反馈改为"透明度回满 + 描边加粗"的差量；刻意不用放大——放大超出 28×88 窗口会被窗口边缘硬裁剪，同"无 boxShadow"决策）；点按展开与长按拖动由 Flutter 手势竞技场自然分流，互不影响
 - **⚠️ 框架坑：组件在手势中旬被移出树不回调 onLongPressCancel**（识别器随 GestureDetector 直接销毁，无 cancel 指针事件可达）——`_OverlayHandleState.dispose` 检查 `_dragging` 补发 onDragCancel（对应语音速记打断把手切胶囊 UI 的路径），父层走与松手对称的收尾
 - **⚠️ 框架坑：横向拖动竞技场接纳事件本身不产生 update 回调**——首个超 slop 的 move 只完成接纳，位移要等接纳之后的 move 事件才逐帧上报，"单事件超阈值"判定（左滑展开）只在接纳后的后续事件上生效（widget 测试探针验证；既有逻辑，迁移时保持行为不变，测试按多帧真实滑动编写）
 
@@ -399,6 +409,41 @@
 - **Dart 侧**：`OverlayHome._onSaveClipboardNoteFromGesture` → `_saveClipboardToNote(haptic: false)` → finally 回执 `clipboardNoteDone`（成功/失败/空剪贴板都要回）
 - **未验证风险（需真机确认）**：`alpha=0` 临时窗能否拿到输入焦点理论上可行（焦点判定与 alpha 无关）；万一拿不到，`readClipboardWithFocus` 500ms 等焦点超时后安全降级为「剪贴板里没有可保存的文字」并收窗，不会卡死。详见 @volume-key-shortcuts.md「剪贴板笔记」小节
 
+### 系统分享静默落库（2026-11-09，分享不再打开主 App）
+
+用户需求：其他 App 分享文字到声物记，不要蹦出主 App 界面（旧的分享路径会把主 App 拉到前台切到日记页），**直接静默存进随手记**（用户在弹出悬浮便签与静默直接存之间拍板了后者）。入口在 MainActivity：`handleShareIntent` 优先调 `trySaveSharedTextSilently(text)`，无障碍服务未启用/未连接（分享冷启动时服务可能尚未连接）/录音中/建窗失败任一不满足 → 回退 `notifyFlutterSharedText` 主 App 老路径，行为与历史完全一致。
+
+- **Kotlin 侧**：新公开方法 `VolumeKeyAccessibilityService.saveSharedTextSilently(text)`——完整复用剪贴板笔记的临时隐藏窗机制（浮窗不存在时 `showOverlay(hidden=true, revealOnUiReady=false)` 直建 alpha=0 + NOT_TOUCHABLE 临时窗；登记/10s 超时/收窗复用 `clipboardNoteView` 同一套字段，两组入口的 ephemeral 判定都以 `overlayView == null` 为前提不会互踩），消息经 `notifyDartSaveSharedNote` 下发（`dartReady` 前挂起 `pendingSharedNote/pendingSharedNoteText/pendingSharedNoteEphemeral`，握手后补发）；回执 `sharedNoteDone` 与 `clipboardNoteDone` 共用同一个收窗 handler（View 身份比对）
+- **Dart 侧**：`AccessibilityOverlay.setupNativeChannel` 新增 `onSaveSharedNote` 回调（方法 `saveSharedNote`，负载 `{text, ephemeral}`；缺字段/非字符串 text 一律按空文本兜底——`as String?` 对非 null 非 String 会抛 TypeError，必须 `is String` 判断）→ `OverlayHome._onSaveSharedNoteFromShare`：`insertDiary(trim)` + `DiarySyncBridge.bump()` + Toast「已存入声物记」，**不展开面板、不进编辑、不切前台**；编辑中不刷新列表（静默刷新会重建列表打断编辑，新行靠下次展开的 DiarySyncBridge 计数脏检查补进）；成功/失败/空文本都要回 `sharedNoteDone`，否则临时窗挂 10s 超时才收
+- **MainActivity 退后台**：受理成功立即 `moveTaskToBack(true)`——MainActivity 只是分享动作的载体，不该把主 App 推到用户面前；悬浮窗 engine 由无障碍服务持有，退后台不影响落库。分享意图是全新启动/前台切换，不踩「用户主动打开后息屏 moveTaskToBack」的 task 状态坑（见 screenOffReceiver 注释）
+- **两处刻意差异**（对齐 `triggerOverlayClipboardNote` 而言）：不震动、不点亮屏幕（分享来自用户正在操作的来源 App，落库反馈由 Toast 独立承担）；**不做 Pro 门禁**——本入口替代的是主 App 的免费保存（diary_tab `saveSharedTextNote` 无门禁），门禁会让免费用户的系统分享功能退化
+- **与 Markdown 自动导出的关系**：2026-11-11 起悬浮窗 engine 自己导出（见下一小节「悬浮窗自导出 Markdown」），本入口落库后同样立即写 md
+- **来源标注**：不加来源前缀（与主 App 老路径同口径——系统分享面板会抹空来源包名，加了也时灵时不灵；source 仅记日志）
+
+### 悬浮窗自导出 Markdown（2026-11-11）
+
+用户需求：只在悬浮窗里记，不进主 App / 不切 tab，也希望打开 Obsidian 文件夹时 md 已经在了。结论：**主 App 的补漏触发（方案 A）单独做不到**——SAF 写盘通道与写库钩子都在主 App engine，浮窗是另一个 isolate，messenger 互不相通；必须让浮窗 engine 自己具备两样东西（方案 B），A 只作兜底。
+
+- **SAF 通道双挂**：`SafExtAccess.channelName`（默认 `com.shengwuji.app/app`）由 overlayMain 改成 `com.shengwuji.app/accessibility_overlay`，每个方法调用时按当前值建 `MethodChannel`（机制与 `CalendarEventActions.channelName` 完全一致）。Kotlin 侧在无障碍 Service 的 overlay 通道 handler 里补同名四方法，直接转调 `SafAccessHelper`——该对象只用 `Context + ContentResolver`，Service 本身就是 Context，不需要 Activity；持久化 URI 权限是包级授予，与组件无关
+- **写库钩子按 isolate 各一份**：`DbHelper.onDiaryContentChanged` 是静态字段，主 App 在 `main.dart` 设置的那份对 overlay engine 不可见。overlayMain 必须再挂一份 `exportPending(silent: true)`，否则通道通了也没有触发源。覆盖浮窗语音速记回填、剪贴板笔记、系统分享静默落库、编辑保存、清单勾选
+- **跨 engine prefs**：overlay engine 的 SharedPreferences 是常驻缓存，主 App 里新选的导出目录/开关它看不到。`DiaryMarkdownExporter.crossEnginePrefs`（overlayMain 置 true）让 exportPending 每轮先 `reload()`；主 App engine 保持 false，避免同 isolate 刚写入的值被磁盘旧值回退
+- **兜底（方案 A）**：`main.dart._supplementMarkdownExport()`（500ms 防抖）挂在三处——`didChangeAppLifecycleState(resumed)`、`_handleOpenDiaryPage()`（浮窗 header 打开随手记）、`_onNavTap` 的日记 tab 分支。覆盖浮窗 engine 被系统销毁导致写一半、SAF 偶发失败、历史积压。注意：浮窗覆盖在主 App 上方时 Activity 不会 pause，只有点「打开随手记」/切 tab 才补得上，所以 B 才是主路径
+- **并发与幂等**：两个 engine 可能同时对同一行导出。`safWrite` 走 `openOutputStream("wt")` 同名精确覆盖（不是 createDocument），`markDiaryExported` 幂等，最坏多写一次盘，不会产生 `xxx (1).md`
+- **未覆盖（有意）**：浮窗归档/删除的 md+wav 搬进「声物记归档」夹仍只挂主 App 的三钩子（overlay 侧失败入 `diary_md_exit_pending` 由主 App 清算），本轮只解决"新笔记要不要立刻有 md"
+
+### 滑动删除的两段式确认（2026-10-30，`overlay_swipe_delete_confirm_enabled`）
+
+用户反馈：「滑动直接删除」虽带 3 秒撤销胶囊，但**来不及点**——划走时人正在看别处，等注意到卡片没了已经过期。所以加一层前置确认：第一次划走不删，卡片正文原地变成「确定要删除？再滑一次」，再划一次才真删，旁边还有个 ✗ 可以反悔。
+
+- **组件层只给钩子，不给语义**：`SwipeDismissCard.onDismissIntercept`（`Future<bool> Function()`，默认 null）在「松手且已达阈值/快甩」时先被 await，`true` = 本次划走作废（`_springBack()` 弹回原位，不 shrink、不调 `onDismissed`），`false` = 照常 `_dismiss()`。拦与放完全由调用方的状态决定，组件不认"删除"这件事——主 App 日记页与归档划走都不传，行为逐字节不变
+- **为什么异步**：项目里划走开关是**动作型开关**（回调里现场 `prefs.reload()` 读，改完立即生效，不等下一次展开），同步钩子做不到。代价是多一处时序：判定期间卡片保持在手停处不跳变；`_dragSessionId` 每次 `dragStart` 自增，await 回来若序号已变（用户又起手划了一次）旧判定作废，由新会话松手重新判定；钩子抛异常**按放行**兜底——宁可退化成历史单次划走（仍有撤销胶囊），也不要划走像坏掉一样没反应
+- **决策点唯一**：`OverlayHome._onSwipeDeleteIntercept` —— `overlay_swipe_delete_enabled` 与 `overlay_swipe_delete_confirm_enabled` **同时为真**才启用。放行（不拦）的三类：已归档卡（划走=彻底删除的既有语义不经本开关）、锁定打码卡（划走删除本来要先过认证，再套一句确认会变成"确认完才告诉你没解锁"）、开关未齐或读取失败。第一次拦下时把 id 入 `_swipeDeleteConfirmIds` 并排 8s 计时器（`swipeDeleteConfirmWindow`），第二次看到集合里有它就清确认态返回 false 放行
+- **确认态长什么样**：`OverlayDiaryCard` 在 build **顶部早退**换成 `_buildSwipeDeleteConfirmCapsule()`——与收起态同款单行胶囊（同左右 margin 14、`cardMinWidth`/`cardHeight` 保底、白描边全圆角、同阴影），底色取 `AppThemeExtension.dangerAccent`，内容 = 删除图标 + `swipeDeleteConfirmText` + ✗（28dp 紧凑命中区，`onSwipeDeleteCancel`）。展开卡进确认态也被整体换成这颗胶囊：确认态是"把这张卡单独拎出来问一句"，不保留多行排版。**刻意不做宽度补间**——卡片刚从划走位移弹回，收卷运动学依赖真实正文的宽度估算，此处无输入可用，静态胶囊与弹回动作同时完成即可
+- **确认态仍不改删除本体**：真删继续走 `_swipeDeleteWithUndo`，撤销胶囊、单槽位落定、录音文件延迟补删全部不变；两段确认只是把"要不要删"这个问题前移到删除之前，与撤销窗口叠成双保险
+- **退出确认态的四个入口**：✗ 按钮（`_cancelSwipeDeleteConfirm`）、第二次划走（放行时顺手清）、8s 超时（同一 `_cancelSwipeDeleteConfirm`，静默不在集则直接返回）、批量清理（进编辑 / 面板收起完成 / 窗口移除 `_resetFromNative` / 驻留终态 / dispose 都调 `_clearSwipeDeleteConfirms()`，与既有 `_deleteConfirmIds.clear()` 挂点一一对应；批量路径不 setState，跟随该次面板重建）
+- **设置页父子关系**：子开关在「滑动操作」卡里紧跟父开关，父开关关闭时 `onChanged=null` 置灰（划走是归档不是删除，问"确定要删除么"没有意义）；关掉父开关时子开关 prefs 一并写回 `false`，免得下次重新打开父开关突然冒出确认态；同走 Pro 门禁
+- **主 App 未纳入**：本次只做悬浮窗（用户诉求场景）。主 App 日记页左滑走的是同一个 `SwipeDismissCard`，若日后要同款两段式，只需在 `diary_tab` 传同一形状的 `onDismissIntercept` + 卡片侧一个确认态早退分支，组件零改动
+
 ## 关键文件与行号（2026-08-29 核对）
 
 ### lib/main.dart
@@ -440,7 +485,8 @@
 - **L454 `triggerShowOverlay()`**：长按直连入口——toggle 判断 + `showOverlay(autoExpand = true)`，已废弃 startActivity 绕路
 - **L640 `showOverlay(autoExpand, hidden, revealOnUiReady = true)`**：显示浮窗；hidden=true 时**直建胶囊尺寸隐藏窗口**（addView 312×84 + alpha=0 + NOT_TOUCHABLE）；`revealOnUiReady=false`（剪贴板笔记临时窗）不置 `pendingVoiceMemoReveal`；`wm.addView` 后 `if (autoExpand) notifyDartExpand()`
 - **`triggerOverlayClipboardNote()` / `notifyDartSaveClipboardNote()` / `onClipboardNoteDone()`**（2026-10-28）：音量键「剪贴板笔记」动作——浮窗不存在时直建临时隐藏窗借焦点，Dart 回执收窗 + 10s 超时兜底，收窗按 `clipboardNoteView` View 身份比对（等待期间重建的浮窗不会被误关）；见「剪贴板存为笔记·音量键入口」
-- **L671 起**：accessibility_overlay channel 服务端（resizeOverlay / updateFlag / closeOverlay / **clipboardNoteDone**——收临时隐藏窗 / **dartReady** / **voiceMemoUiReady**——揭示延迟 2 vsync / **beginHandleDrag·dragHandle·endHandleDrag**——把手拖动移窗与落盘，见"把手长按拖动"小节）
+- **`saveSharedTextSilently()` / `notifyDartSaveSharedNote()`**（2026-11-09）：系统分享文本静默落库（MainActivity `handleShareIntent` → `trySaveSharedTextSilently` 入口）——复用剪贴板笔记的临时隐藏窗登记/超时/收窗字段与回执判断（`sharedNoteDone` 同走 `onClipboardNoteDone`），Dart 未就绪挂起 `pendingSharedNote*` 补发；不做 Pro 门禁（替代的是主 App 免费保存）；见「系统分享静默落库」小节
+- **L671 起**：accessibility_overlay channel 服务端（resizeOverlay / updateFlag / closeOverlay / **clipboardNoteDone**·**sharedNoteDone**——收临时隐藏窗（剪贴板笔记/分享落库共用收窗判断） / **dartReady** / **voiceMemoUiReady**——揭示延迟 2 vsync / **beginHandleDrag·dragHandle·endHandleDrag**——把手拖动移窗与落盘，见"把手长按拖动"小节）
 - **`HANDLE_Y_OFFSET_KEY`**（companion object）：把手纵向偏移落盘 key `flutter.overlay_handle_y_offset_dp`（int，dp），写入方 endHandleDrag / 读取方 buildOverlayParams
 - **L804 `notifyDartExpand()`**：dartReady 直接发 expand，否则挂起 pendingAutoExpand
 - **L816 `hideOverlay()`**：removeView + detach + **发 reset 复位 Dart**（须在 channel 引用置 null 之前），不销毁 engine（热启动复用）
@@ -493,7 +539,7 @@
 
 > 开启方式：设置页"音量键快捷操作"分区将任一**长按槽位**（音量加/减）动作设为 **「悬浮窗录音」**（`overlay_record`，prefs key `volume_gesture_long_press_up` / `volume_gesture_long_press_down`，槽位矩阵详见 @volume-key-shortcuts.md）。无障碍 Service 的 `getLongPressAction()` 每次按键直接读落盘 SharedPreferences 分流，无需 MethodChannel 通知。
 
-悬浮窗形态的"闪念"语音速记：不进主 App、不解锁思路，长按音量键即录，松手转写落库。录音期间浮窗为**变长录音胶囊**（`OverlayVoiceMemoBar`：宽度随秒数增长 80dp + 40dp/s、上限 300dp，显示 mm:ss 计时），停止后切**三点跳动胶囊**（转写中），转写完成回到展开面板出新卡。前 2 次速记录音会在胶囊下方附「再次长按音量上键，停止并转写」提示胶囊（见「停止提示胶囊」小节）。
+悬浮窗形态的"闪念"语音速记：不进主 App、不解锁思路，长按音量键即录，松手转写落库。录音期间浮窗为**变长录音胶囊**（`OverlayVoiceMemoBar`：宽度随秒数增长 150dp + 40dp/s、上限 300dp，满 10 秒才淡入 mm:ss 计时，计时右侧为实时声纹，见「录音声纹」小节），停止后切**三点跳动胶囊**（转写中），转写完成回到展开面板出新卡。前 2 次速记录音会在胶囊下方附「再次长按音量上键，停止并转写」提示胶囊（见「停止提示胶囊」小节）。
 
 ### 交互矩阵
 
@@ -506,13 +552,44 @@
 | 转写中隐藏浮窗 | **数据不丢**——WAV 已落盘 + 占位行已入库，转写 Future 在后台 isolate 继续跑完回填 |
 | 主 App 正在录音时长按 | **麦克风互斥让位**（三道检查）：Kotlin `isRecording()` 读 `flutter.is_recording` → 退回"显示浮窗"；Dart `start()` 里 reload 再查 → 让位 false；主 App 侧 `diary_tab.startListening` / `record_tab._enterMoveMode` 第三道守卫 → SnackBar「悬浮窗正在录音，请先结束」+ return（防 Android 10+ 并发采集静默一路） |
 
+### 录音声纹（2026-11-28，胶囊内嵌）
+
+用户从 4 个 HTML 预览方案中选 A：录音胶囊变长的同时，内容区直接铺开一条实时声纹。同日用户对比锤子原版（录音胶囊既无计时也无红点），拍板删掉闪烁红点、mm:ss 改为 10 秒后才淡入。
+
+- **采集**：复用 `record` 的 PCM 流，在既有 `_streamSub` 回调里逐块算 16-bit 小端 RMS（`waveformLevelForPcm16`，静音取地板 0.1）；100ms tick 把本窗口块均值与上一柱按 35/65 平滑后入队，历史封顶 80 柱（8s）。不用 `extractPeaks`：那套按整段全局最大值归一，录音中无法预知峰值，会把轻声放大成满幅。
+- **映射**：`pow(min(rms × 8, 1), 0.65)`，地板 0.1、上限 1.0；固定增益保证柱高跨会话可比，不受整段峰值影响。常量集中在 `OverlayConstants.voiceMemoWave*`（minWidth 150 / height 24 / gain 8 / curve .65 / floor .1 / maxSamples 80）。
+- **渲染**（`voice_waveform.dart`）：柱宽 3dp、间距 3dp，最新柱贴停靠侧，2dp 红游标（#FF6B6B）钉在贴屏端；柱高 4~24dp，透明度按新旧 .95→.35；声纹区高 24dp，在 44dp 胶囊内垂直居中。
+- **开录即显示且边距固定**：声纹从录音第一帧就渲染，不再等胶囊长到某个门槛；胶囊起步宽 150dp、按 40dp/s 增长，内容左右恒定 10dp 内边距，起始内容距停靠缘从首帧起固定（曾用「随内宽 0→8dp 线性让位」，因把内宽与胶囊总宽混用作基准，前 1.5s 边距一直是 0、内容贴边后才慢慢移入，已废弃）。`start()` 先垫 2 根地板柱（`voiceMemoWaveSeedBars`，首帧不空窗，起始平直段仅约 12dp；原为 6 根约 36dp，用户反映像一厘米平线，已缩短）。胶囊上限 300dp 时可见约 29 柱（~3s 窗口）。
+- **计时 10 秒后淡入**：前 10 秒计时槽宽 0、也不渲染可见字（声纹独占内容区）；第 10 秒起 600ms 内槽宽 0→30dp 并淡入 13 号白字 70% 透明度，声纹由 `Expanded` 平滑收缩让位——最旧柱从远端被裁掉，最新柱与游标位置不动。600ms 大于 100ms tick 间隔，因此后续宽度增长期间计时不会回到半透明。静音倒计时文案比 mm:ss 宽，倒计时期间整行换成「N 秒后自动停」、不显示计时与声纹。
+- **停靠侧镜像**：`dockLeft` 时整行反转（声纹在左、游标与最新柱靠左、计时靠右），停止钮/分隔线仍钉贴屏端。
+- **清空**：`start()`、`fail()`、`_finishTranscribe()` 统一 `_resetWaveLevels()`；声纹不落盘、不进云同步、不参与转写。
+- **窗口/原生零改动**：312×84 窗口、44dp 胶囊与 Kotlin `VOICE_MEMO_OVERLAY_*` 副本均不动，无跨端同步项。
+
+### 录音胶囊配色（2026-11-29）
+
+用户希望录音胶囊除黑色外还能换成 App 胶囊笔记的默认蓝，并从 HTML 预览（[docs/previews/voice-capsule-color.html](../previews/voice-capsule-color.html)）里选定「方案 A：实心蓝 + 白描边」。
+
+- **配色真值**：`VoiceMemoCapsuleStyle`（`black` / `blue`）+ `VoiceMemoCapsuleStyleVisuals` extension。`black` = 历史「黑 72% 无描边」；`blue` = 实心 `OverlayConstants.defaultCardColor`（#6F9AF0，与普通标签、悬浮窗默认卡片同源）+ 1.5dp 白 92% 描边。蓝色时停止圆底白色 0.22、分隔线白色 0.32（黑色维持 0.18/0.25），文字与声纹仍为白色。
+- **三处同源**：录音胶囊、停止提示胶囊（描边收窄到 1dp）、转写胶囊都从 `OverlayVoiceMemoBar.capsuleStyle` 取色，避免停录瞬间闪回黑色。
+- **设置入口**：悬浮窗设置「录音胶囊配色」只给黑色 / 蓝色两项（Pro 门禁同其他外观项），prefs `overlay_voice_memo_capsule_style`（枚举名，缺省 `black`，坏串兜底黑色）。读取方 `_refreshOverlayConfig`（开录前会调用），改动在悬浮窗下次打开或展开后生效；设置页色点小圆直接预览两种底色。
+- **零几何改动**：胶囊 44dp 高、22dp 圆角、停止区 44dp、12dp 边距与窗口 312×84 全部不动，Kotlin 零改动。
+- 测试：`test/overlay_voice_memo_bar_test.dart` 新增解析/取色纯函数、蓝色胶囊描边、提示与转写同步换色 3 例。
+
+### 胶囊端头小尾巴（2026-11-29）
+
+用户先给微信聊天气泡参考，要求「不要偏上或者偏下，就一个末尾凸起一下」；随后从 HTML 预览（[docs/previews/voice-capsule-tail.html](../previews/voice-capsule-tail.html)）三种居中尖尾里选 **方案 B · 含蓄版**（凸出 5dp）。
+
+- **几何**：圆角矩形（44 高、半径 22）与三角尖 union，尖端在贴屏端外侧 5dp、中轴高度 22；基底半高 6dp，接点取弦交点 `22 − √(22²−6²) ≈ 0.834`，恰好落在圆角边界上。尾巴不向上/下扩，列高、提示间距 3dp、窗口 84 均不变；`dockLeft` 镜像（尖端朝屏幕外，伸进 12dp 停靠边距，5 < 12 不出窗）。
+- **渲染**：`VoiceMemoCapsuleShell`（`lib/overlay/widgets/voice_memo_capsule_shell.dart`）套在录音与转写胶囊外层，`CustomPaint` 用单条 union 路径填 `VoiceMemoCapsuleStyle.backgroundColor`；蓝色 1.5dp 白描边 `StrokeJoin.round` 只描外轮廓，避免尾巴与本体接缝处出现白线；阴影改为路径 `MaskFilter.blur(normal, 5)` + 平移 ±2（近似原 boxShadow blur 8 / alpha 0.22 / offset ±2）。子内容（计时/声纹/停止钮/转写三点）原样叠在路径之上，命中区不变；停止提示胶囊不参与（无尾巴）。
+- **测试**：`buildVoiceMemoCapsulePath` 纯函数覆盖左右镜像、尖端中轴、bounds 不涨高、140/150/300 宽一致；组件测试改为断言 `VoiceMemoCapsuleShell.capsuleStyle`，并验证录音↔转写切换后外壳与 `dockLeft` 保持。
+
 ### 「再次长按音量上键，停止并转写」提示胶囊（2026-09-13）
 
 停止录音有两条路（贴屏端停止钮 / 再次长按音量上键），后者没有任何界面可见性——不看说明书的用户只知道按钮一条路。故在**录音胶囊正下方**追加一枚提示胶囊（`_StopHintPill`，文案「再次长按音量上键，停止并转写」），只在前 2 次速记录音展示（教育目的是"知道有这回事"，常驻反而喧宾夺主）：
 
 - **展示计数跨会话持久化**：prefs key `overlay_voice_memo_hint_shown_count`（int，写入方/读取方均为 overlay engine 的 `OverlayVoiceMemoController.start`——开录时读（判定纯函数 `shouldShowStopHint(count)` = `count < 2`），开录成功即自增落盘（哪怕秒停/空录音丢弃也计为"已展示"，防反复打扰）；读取失败按"不再展示"兜底（宁缺勿扰）。只在录音态渲染，进转写即撤（`stop()`/`fail()` 复位 `showStopHint`）
 - **窗口加高 64→84**（`voiceMemoWindowHeight`，Kotlin `VOICE_MEMO_OVERLAY_HEIGHT_DP` 硬编码副本同步）：84 = 胶囊 44 垂直居中带 + 下部提示条带（提示胶囊 ≈21dp + 间距 3dp）。展示提示时"胶囊+提示"整块在窗口内垂直居中，胶囊仅比历史位置上移 ~8dp；**84 必须 < 把手高 88**——build 硬不变量按 `isCapsuleHeightWindow`（阈值=两高度中点 86）判定 idle 帧渲染空白，≥88 会与把手窗高度档重叠、pre-gate 帧误渲染把手
-- **配色 = 录音胶囊同款黑 72% 半透明底 + 白字 11 号**：悬浮窗下垫任意壁纸/应用，浅灰字裸放会在白色背景的应用上直接消失，自带深色底才有跨背景对比度保障（垫纯白背景时等效底色 ≈#4a4a4a，白字对比度 ≈8:1），且与录音胶囊构成同一视觉家族。提示胶囊贴屏端边缘与录音胶囊对齐（二者同带 12dp 停靠侧边距，随 `dockLeft` 镜像），不随胶囊变长移动
+- **配色 = 录音胶囊同款（默认黑 72% 半透明底 + 白字 11 号；可选蓝色，随录音胶囊一起换，见「录音胶囊配色」小节）**：悬浮窗下垫任意壁纸/应用，浅灰字裸放会在白色背景的应用上直接消失，自带深色底才有跨背景对比度保障（垫纯白背景时等效底色 ≈#4a4a4a，白字对比度 ≈8:1），且与录音胶囊构成同一视觉家族。提示胶囊贴屏端边缘与录音胶囊对齐（二者同带 12dp 停靠侧边距，随 `dockLeft` 镜像），不随胶囊变长移动
 - **措辞强调「长按」**：启动与停止都是长按音量上键（短按是系统音量条），含糊的"再按"会诱导用户短按 → 只看到音量条、录音没停，反而制造新困惑
 - 测试：`test/overlay_voice_memo_bar_test.dart`（展示/不展示/转写态不展示/左右缘贴屏端对齐/`shouldShowStopHint` 纯函数）
 
@@ -638,6 +715,7 @@ overlay engine 是独立 isolate，持有**自己的** `RecognizerSingleton` 实
 |---|---|
 | [lib/overlay/overlay_voice_memo.dart](../../lib/overlay/overlay_voice_memo.dart) | 语音速记控制器（ChangeNotifier）：状态机 idle/recording/transcribing、PCM 累积、互斥桥读写、防丢落盘转写链、idle 释放 |
 | [lib/overlay/widgets/overlay_voice_memo_bar.dart](../../lib/overlay/widgets/overlay_voice_memo_bar.dart) | 录音胶囊 UI（变长 + mm:ss）/ 三点跳动转写胶囊 |
+| [lib/overlay/widgets/voice_memo_capsule_shell.dart](../../lib/overlay/widgets/voice_memo_capsule_shell.dart) | 录音/转写胶囊外壳：union 路径（圆角矩形 + 端头小尾巴）填色 / 描边 / 路径投影，`buildVoiceMemoCapsulePath` 纯函数供几何测试 |
 | [lib/utils/wav_file.dart](../../lib/utils/wav_file.dart) | PCM → WAV 封装写盘工具（writeWavFile） |
 | [lib/overlay/overlay_home.dart](../../lib/overlay/overlay_home.dart) | channel 转发（startVoiceMemo/stopVoiceMemo → controller）+ 回执（voiceMemoStarted/Failed/Stopped）+ 转写完成切面板 |
 | android/.../VolumeKeyAccessibilityService.kt | Kotlin 侧：`triggerVoiceMemoOverlay`（toggle 状态机）`notifyDartStartVoiceMemo`（dartReady 握手挂起）`scheduleVoiceMemoStopTimeout`（3s 回执兜底）`startVoiceMemoWatchdog`/`cancelVoiceMemoWatchdog`（四级救生）`destroyOverlayEngine`（引擎销毁）`getLongPressAction`（长按槽位动作读取分流） |
@@ -717,6 +795,24 @@ tag→外观映射唯一真值在 [lib/utils/diary_tag.dart](../../lib/utils/dia
 - **落点 clamp 收纯函数** `reorderActiveItems`（[lib/overlay/overlay_diary_reorder.dart](../../lib/overlay/overlay_diary_reorder.dart)）：拖到归档区位置 = 落到活跃区末尾，归档区整体与「已归档」分隔线（钉在归档首卡 Column 内）不动；归档卡被拖/原位放置原样返回同一 List 实例，调用方 `identical` 判 no-op（不 setState 不落库）
 - **持久化纪律**（`_onReorderDiary`）：内存先行（setState 立即落位，拖动/动画期不查库）→ `DbHelper.reorderActiveDiaries(活跃区 id 序)`（事务内规范重写 0..n-1，漏网活跃行续排尾部、归档行不动，内部 bump 云同步数据版本）→ `DiarySyncBridge.bump()`（主 App 日记页感知）；失败 catch + `_loadDiaries(showLoading: false)` 回库恢复真相（照 `_setDiaryTag` 模式）
 - **真机回归点**：长按活跃收起卡可拖、展开/归档/编辑卡拖不动、拖到最底落活跃区末尾、归档分隔线不乱、主 App 日记页回前台顺序同步
+- **v21 分区泛化（置顶上线时同步改）**：`reorderActiveItems` 增加 `isPinned` 谓词，落点 clamp 到**所在区**——置顶卡只能在置顶区内换位（拖到置顶区下方 = 落置顶区末尾）、普通卡拖进置顶区 = 落普通区顶部；跨区换位一律走置顶开关，不做「拖过分隔线即换区」的隐式手势（与长按拖动既有肌肉记忆冲突，用户拍板）。无置顶卡时 pinnedCount=0，clamp 边界与旧行为逐位一致。`reorderActiveDiaries` 无需感知分段：内存列表恒为置顶区在前，按显示顺序整区重写 0..n-1 天然产出「置顶段 0..m-1、普通段 m..n-1」两段独立序列
+
+## 置顶（2026-11-08，v21）
+
+**展开卡右上角收起 chevron 长按 = 置顶/取消置顶**（用户拍板：卡片上不再加按钮——4 槽位标注 + 锁定已是 5 个，再加就挤了；与「复制按钮长按 = 截图附件」同款长按挂第二语义模式）。**置顶成功即收起**（用户拍板：展开态置顶后卡片还停在原位展开态，看不到它「上去」；收起后红尖端 + 移位一并可见，归档 toggle 强制收起同款规则；取消置顶不收起——用户只要求置顶方向）。置顶视觉 = **收起胶囊右端弧形区铺红（右端 1/4 弧段的月牙）**（`_PinnedCapFillPainter`，柔和红 0xFFE57373 = Material red 300 不刺眼；红色画在底色/描边之上、正文内容之下——内容伸进这块区域是「白字压红底」不被遮）。演进：一版金色内框（`_PinnedCapsuleBorderPainter`，用户不要）→ 二版细红弧带贴边（`_PinnedCapsuleTipPainter`，用户发预期图明确要整个弧形区铺满）→ 三版半圆盘铺红 → 四版横向收至 80% 且红弧与白线同心 → 五版红区起点沿弧取 1/5（2026-11-10 用户：四版弓形极值点几乎贴在弧的转弯起点、看着整条右弧都红，且白边被啃细；首版取 1/4，用户看对比图改 1/5），前三版画笔均已删。**不加置顶分隔线**（用户拍板：红尖端标记 + 置顶恒在最前已足够辨识，省分隔线纵向空间——首版「置顶」线已撤）。**主 App 日记页不跟随置顶**（用户拍板：getDiaries 加 `pinnedFirst` 开关，仅悬浮窗传 true，主 App/Web 局域网服务保持纯时间序）。
+
+### 语义与不变量
+
+- **三段式列表（无置顶分隔线）**：置顶区在最前、普通区居中、归档区垫底；「已归档」分隔线（钉在归档首卡）保留。「红尖端 = 置顶」是唯一置顶视觉
+- **红尖端几何不变量**：红区 = 层（贴内容区右缘外扩 cardHPadding + cardBorderWidth/2、宽 = 半个胶囊高的 Positioned）内的圆盘被竖直线截断的弓形——圆心 = 胶囊外弧圆心（层内 x = cardBorderWidth/2；2026-11-26 白边 1.0→1.5dp 时由写死 0.5 改为随描边参数化）、半径 = **描边内缘**（层高一半），与白描边**同心**（白线全弧段粗细均匀；圆心若左偏会在转角处啃进白线，2026-11-09 修；半径取「层高一半 + 0.5」= 描边中线会吃掉内半圈白线，2026-11-10 修）；红区起点按**弧长**取（沿右端半圆弧从弧顶往下 `_arcStartFraction` = 1/5 → 54°，竖直截断线 x = 圆心 + r·cosθ），弓形极值点落在 1/4 弧处、横向剩余宽度 = r(1−cos54°) ≈ 0.41r（2026-11-10 用户：红色仍多、顶点不要从弧的转弯起点开始；调大比例 = 更小更靠尖端）；红色在内容之下，与正文/徽标/播放按钮重叠无害；收起动画中途（内容区高度未落回静态值）跳过不画，避免圆角 16→23 补间期红弧戳出轮廓
+- **排序键**：`is_archived ASC, is_pinned DESC, sort_order ASC, created_at DESC`（pinnedFirst=true 时才带 `is_pinned DESC`）。置顶段/普通段**共用 sort_order 一列、两段独立序列**
+- **置顶落位**：`DbHelper.setDiaryPinned` 置顶时 sort_order 取置顶区 min-1 → 落置顶区顶部；取消置顶不动 sort_order → 落点由既有排序键决定（整区重排过的库落普通区顶部紧贴置顶块；从未拖过的库落回原时间位置——首开回填给的是时间键）。置顶/取消都 bump `updated_at`（用户内容状态，归档同款，跨端 LWW 传播）
+- **归档即清置顶**：`archiveDiary` 置 `is_pinned=0`（对齐「归档即清出排序域」惯例），恢复归档不自动回置顶；归档卡不挂置顶入口（写库 WHERE is_archived=0 本就 no-op，入口直接关死）
+- **置顶区内可拖**：同一条长按拖动链，clamp 到所在区（见上节 v21 泛化）；多条置顶之间的相对顺序完全复用拖动排序，无新机制
+- **转写完成展开新卡按 id（2026-11-10）**：`_pendingExpandDiaryId` 来自 `OverlayVoiceMemoController.takeSavedDiaryId()`（占位入库成功时记录的本次 id），`_loadDiaries` 成功后按 id 展开。⚠️ 置顶区恒排普通区之前，**「列表首条」不再等于新卡**——旧实现取 `data.first` 即有置顶时展开成置顶旧卡（用户真机反馈）；无落库（空录音/落盘或入库失败）时不展开任何卡
+- **红尖端画笔**：`_PinnedCapFillPainter`（CustomPaint 画在 AnimatedContainer child 的 Stack 底层，Positioned 负偏移伸进右内边距；⚠️ 该 Stack 必须 Clip.none，switcher 自身 layoutBuilder Stack 的 hardEdge 纵向裁剪兜底不受影响；不触碰 046fe0b/945be75 调校过的收起动画运动学——Stack 尺寸完全跟随 switcher）
+- **真机回归点**：chevron 长按置顶即收起、置顶卡右端红尖端（蓝/红/紫/绿底上都应可辨）、置顶区内拖动换位、普通卡拖不进置顶区、置顶卡归档后红尖端消失、列表纵向无分隔线额外占用、主 App 顺序零变化、云同步后电脑端置顶区在前
+
 
 ## 卡片截图附件（2026-10-21；2026-10-24 双向多图 + 图集）
 
@@ -776,6 +872,32 @@ tag→外观映射唯一真值在 [lib/utils/diary_tag.dart](../../lib/utils/dia
 | [lib/overlay/overlay_home.dart](../../lib/overlay/overlay_home.dart) | `_onCardLinkTap` → `AccessibilityOverlay.openUrl` |
 | [lib/overlay/accessibility_overlay.dart](../../lib/overlay/accessibility_overlay.dart) | `openUrl(url, packageName: '')`（空包名 = 系统默认浏览器） |
 | [test/overlay_card_link_test.dart](../../test/overlay_card_link_test.dart) | 点链接不误进编辑 / 点正文仍进编辑 / `www.` 归一化 |
+
+## 卡片待办清单（手动勾选，2026-11-07）
+
+悬浮窗此前对语音清单（list_extractor 的「待办/代办」触发词产物，markdown 任务列表行编码在 content）**原样显示 `- [ ] xxx` 符号**——`ChecklistWidget` 只挂在主 App 日记页。本功能补齐悬浮窗侧：查看态渲染可勾选清单 + 编辑态可手动插入清单项。交互对齐 Apple 备忘录/Notion 惯例（用户选定 **C 方案**：编辑态显示原始 markdown 前缀但由 App 代管符号——用户不用手打 `- [ ]`；渲染版编辑/所见即所得拆分留作后续升级）：
+
+- **查看态逐行渲染**（`_buildViewingBody` 清单分支）：content 含清单行时按 `\n` 分行——清单行 = 待办勾选框（复用归档勾选框视觉语言，勾中白底圆+对勾）+ 条目文字（勾中划线淡色），普通行原样渲染，**混合内容不丢行**（⚠️ 主 App 的 `ChecklistWidget` 分支会把非清单行过滤掉，悬浮窗分支不能照搬）。首行归档勾选框从 WidgetSpan 内联改 Row 前导（视觉同位），行文字 painter 因此无需占位补偿。
+- **编辑态三键底条**：`✗取消 / ☑插入待办 / ✓保存`（☑ 仅编辑态出现不占查看态空间）。☑ = 光标所在行就地转清单项（空行生成空项、行中/行尾转整行、已是清单项幂等 no-op）。
+- **回车续行**：编辑 controller 监听（`_onEditTextChanged`）以公共前/后缀夹识别「插入了单个 `\n`」→ 前一行是有文字的清单项则新行自动补 `- [ ] ` 前缀（行中回车 = 拆行续写）；空项上回车 = 退出清单（整条空项连同换行删掉，连续回车能自然跳出）。
+- **保存清理**：`_saveEdit` 先过 `removeEmptyChecklistLines` 丢掉只有前缀没文字的脚手架空项（Apple/Notion 惯例不落库），再 trim 判空；`_cancelEdit` 的占位行删行判定同口径。
+- **勾选写库**：`_toggleChecklistItem(diaryId, content, rawLineIndex)` 按**原始行索引**翻转（与 `ChecklistWidget.onToggle` 契约一致）→ 乐观 UI（QueryRow 只读须拷贝替换，同 `_toggleArchive`）→ `updateDiary` → `DiarySyncBridge.bump()` → `_vibrate()`，写库失败回库刷新恢复真相。
+- **收起态剥前缀**：`_collapsedDisplayText` 让收起胶囊只露条目文字本体（`_estimateCollapsedWidth` 吃同一字符串，度量与展示一致）。
+- **展开高度估算清单分支**：`_estimateExpandedHeight` 逐行 painter 求和（行 vertical padding 2×2、行首前导勾选框宽逐行扣减），与 `_buildChecklistRows` 渲染逐值同源——不同源会系统性低估展开高度、收卷动画跳帧。
+- **收起态待办数徽标（2026-11-07 同日下午，用户拍板）**：收起胶囊正文末尾钉**描边小方框内嵌未完成数「[N]」**（N = 未勾清单项数，`uncheckedChecklistCount`）——收起态不渲染清单条目，徽标是「这条有待办」的唯一可见信号，文字被省略号截断时仍可见。方框复用勾选框「未勾 = 描边空框」视觉语言（同日二改：初版为「☐ N」药丸图标+数字，用户要求把数字放进方框省一格宽度）。归档卡（灰化收起语义）与锁定打码卡（待办条数也算内容衍生信息，明文不出卡片）不显示；全勾完不显示。用户最初提议的「数字画进前导圆圈」被否——圆圈是**归档开关**，叠加数量语义会诱导误触归档。徽标宽度与 `_estimateCollapsedWidth` 逐值同源（`_kCollapsedTodoBadge*` 常量组，不同源会把短文字顶出省略号）。
+- **纯逻辑与 UI 解耦**：插入/续行/翻转/清理全在 `lib/utils/checklist_edit.dart`（主 App 修复共用，见下），21 例纯函数单测 + 7 例卡片 widget 测试锁定。
+
+> **主 App 对齐（2026-11-07 同日）**：① `ChecklistWidget.onToggle` 透传原始行索引但 `diary_tab._toggleChecklistItem` 旧实现按「第几个清单项」计数——混合内容两个序号错位会勾错行，已对齐（`toggleChecklistLine`）；② `ChecklistWidget` 旧实现把非清单行整段过滤，混合内容（正文 + 待办混排）的普通文字被吞——已改逐行渲染（清单行 = 可点勾选框，普通行原样，空行 = 段落间隔），`itemCount` 语义同步从「清单条目数」改为「总行数」（纯清单数值不变，主 App 折叠判定跟随同源）；③ 编辑抽屉（底部弹层）底行左侧加 ☑ 插入待办按钮 + 回车续行监听（`checklistAdjustedValue` 共用判定，监听随抽屉开关挂摘）+ 保存/取消空清单项清理——与悬浮窗行为一致。
+
+| 文件 | 说明 |
+|---|---|
+| [lib/utils/checklist_edit.dart](../../lib/utils/checklist_edit.dart) | 纯函数助手：`insertChecklistAtCursor` / `handleEnterInChecklist` / `toggleChecklistLine` / `removeEmptyChecklistLines` / `checklistLineRegex` |
+| [lib/overlay/widgets/overlay_diary_card.dart](../../lib/overlay/widgets/overlay_diary_card.dart) | `onChecklistToggle` + `_buildChecklistViewingBody`/`_buildChecklistRows` 逐行渲染 + `_buildEditActionRow` 三键 + 收起态剥前缀 + 估算清单分支 |
+| [lib/overlay/overlay_home.dart](../../lib/overlay/overlay_home.dart) | `_insertChecklistInEdit` / `_onEditTextChanged` 回车续行 / `_toggleChecklistItem` 写库 / `_saveEdit` 空项清理 / 回调接线 |
+| [lib/diary_tab.dart](../../lib/diary_tab.dart) | `_toggleChecklistItem` 对齐原始行索引语义（错位修复）+ 编辑抽屉 ☑ 按钮/回车续行监听/空项清理（`_insertChecklistInMainEdit`/`_onMainEditChanged`） |
+| [lib/widgets/checklist_widget.dart](../../lib/widgets/checklist_widget.dart) | 混合内容逐行渲染（普通行不丢）+ `itemCount` 改总行数语义 |
+| [test/checklist_edit_test.dart](../../test/checklist_edit_test.dart) | 纯函数 21 例（插入/续行/翻转/清理边界） |
+| [test/overlay_card_checklist_test.dart](../../test/overlay_card_checklist_test.dart) | 卡片渲染 7 例（勾选回调/划线/混合内容/收起剥前缀/三键/偏移换算） |
 
 ## 大爆炸分词层（2026-10-06；2026-10-07 词块区纵向居中 + 主 App 层顶边降高 + 四角圆弧；2026-10-08 白底浅色化 + 下层压暗遮罩；2026-10-08 深色模式适配）
 
@@ -885,3 +1007,4 @@ AI 按钮仅在有内容且未归档的查看态渲染（空 content 占位行/�
 
 - @volume-key-shortcuts.md — 无障碍服务与音量键体系
 - @speech-recognition.md — 语音识别流程
+| （2026-11-10 本次提交） | **置顶红尖端再收 + 白边恢复完整**（用户两条反馈：红色仍偏多、看着整条右弧都红；白边比周围明显细）——①红区起点从「距圆心 0.2r 的竖直截断」改成**按弧长取起点**：沿右端半圆弧从弧顶往下 `_arcStartFraction = 1/5`（54°）处才开始，截断线 x = 圆心 + r·cosθ，弓形极值点内缩 4.2dp，横向剩余宽度由 0.8r ≈ 17.6dp 收到 r(1−cos54°) ≈ 9.1dp（首版取 1/4 = 6.4dp，用户看对比图拍板 1/5），视觉上从「整条右弧」变成右端小月牙（用户口径：顶点/底点不要从弧刚转弯处开始，从弧走了 1/4 处开始）；②白边被啃根治：半径由「层高一半 + 0.5」（= 描边**中线**，圆盘吃掉白描边内半圈、全弧段白线只剩 0.5dp）改为「层高一半」（= 描边**内缘**），红色严格收在白线以内、全弧段白边恒为完整 cardBorderWidth=1dp；圆心仍 = 胶囊外弧圆心（同心不变量不变），内容层级/收起动画跳过绘制逻辑不动；真实卡片渲染截图核对（蓝底 + 红底标注卡）后落定；flutter analyze 0 error + flutter test 全过；详见「置顶」小节几何不变量 |

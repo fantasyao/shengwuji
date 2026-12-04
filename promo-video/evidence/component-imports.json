@@ -1,0 +1,1087 @@
+{
+  "inputs": {
+    "<define:process.env>": {
+      "bytes": 2,
+      "imports": []
+    },
+    "src/fixtures/api.js": {
+      "bytes": 306,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "src/fake-api.js": {
+      "bytes": 1699,
+      "imports": [
+        {
+          "path": "src/fixtures/api.js",
+          "kind": "import-statement",
+          "original": "./fixtures/api.js"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/react/cjs/react.production.js": {
+      "bytes": 17217,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/react/index.js": {
+      "bytes": 186,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/cjs/react.production.js",
+          "kind": "require-call",
+          "original": "./cjs/react.production.js"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/scheduler/cjs/scheduler.production.js": {
+      "bytes": 10181,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/scheduler/index.js": {
+      "bytes": 194,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/scheduler/cjs/scheduler.production.js",
+          "kind": "require-call",
+          "original": "./cjs/scheduler.production.js"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/react-dom/cjs/react-dom.production.js": {
+      "bytes": 6655,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "require-call",
+          "original": "react"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/react-dom/index.js": {
+      "bytes": 1359,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react-dom/cjs/react-dom.production.js",
+          "kind": "require-call",
+          "original": "./cjs/react-dom.production.js"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/react-dom/cjs/react-dom-client.production.js": {
+      "bytes": 536016,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/scheduler/index.js",
+          "kind": "require-call",
+          "original": "scheduler"
+        },
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "require-call",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/react-dom/index.js",
+          "kind": "require-call",
+          "original": "react-dom"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/react-dom/client.js": {
+      "bytes": 1373,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react-dom/cjs/react-dom-client.production.js",
+          "kind": "require-call",
+          "original": "./cjs/react-dom-client.production.js"
+        }
+      ],
+      "format": "cjs"
+    },
+    "src/film-store.js": {
+      "bytes": 907,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/gsap/gsap-core.js": {
+      "bytes": 171676,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/gsap/CSSPlugin.js": {
+      "bytes": 65156,
+      "imports": [
+        {
+          "path": "node_modules/gsap/gsap-core.js",
+          "kind": "import-statement",
+          "original": "./gsap-core.js"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/gsap/index.js": {
+      "bytes": 664,
+      "imports": [
+        {
+          "path": "node_modules/gsap/gsap-core.js",
+          "kind": "import-statement",
+          "original": "./gsap-core.js"
+        },
+        {
+          "path": "node_modules/gsap/CSSPlugin.js",
+          "kind": "import-statement",
+          "original": "./CSSPlugin.js"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "plan.json": {
+      "bytes": 11513,
+      "imports": []
+    },
+    "src/engine.js": {
+      "bytes": 2111,
+      "imports": [
+        {
+          "path": "node_modules/gsap/index.js",
+          "kind": "import-statement",
+          "original": "gsap"
+        },
+        {
+          "path": "node_modules/react-dom/index.js",
+          "kind": "import-statement",
+          "original": "react-dom"
+        },
+        {
+          "path": "plan.json",
+          "kind": "import-statement",
+          "original": "../plan.json"
+        },
+        {
+          "path": "src/film-store.js",
+          "kind": "import-statement",
+          "original": "./film-store.js"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/react/cjs/react-jsx-runtime.production.js": {
+      "bytes": 976,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/react/jsx-runtime.js": {
+      "bytes": 210,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/cjs/react-jsx-runtime.production.js",
+          "kind": "require-call",
+          "original": "./cjs/react-jsx-runtime.production.js"
+        }
+      ],
+      "format": "cjs"
+    },
+    "src/kit/text.jsx": {
+      "bytes": 1037,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/ui/atoms.jsx": {
+      "bytes": 1654,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/ui/icons.jsx": {
+      "bytes": 1316,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/ui/OverlayPanel.jsx": {
+      "bytes": 3780,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/ui/icons.jsx",
+          "kind": "import-statement",
+          "original": "./icons.jsx"
+        },
+        {
+          "path": "src/ui/atoms.jsx",
+          "kind": "import-statement",
+          "original": "./atoms.jsx"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/shots/hook.jsx": {
+      "bytes": 5402,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/kit/text.jsx",
+          "kind": "import-statement",
+          "original": "../kit/text.jsx"
+        },
+        {
+          "path": "src/engine.js",
+          "kind": "import-statement",
+          "original": "../engine.js"
+        },
+        {
+          "path": "src/ui/atoms.jsx",
+          "kind": "import-statement",
+          "original": "../ui/atoms.jsx"
+        },
+        {
+          "path": "src/ui/OverlayPanel.jsx",
+          "kind": "import-statement",
+          "original": "../ui/OverlayPanel.jsx"
+        },
+        {
+          "path": "src/ui/icons.jsx",
+          "kind": "import-statement",
+          "original": "../ui/icons.jsx"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/shots/brand.jsx": {
+      "bytes": 3124,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/kit/text.jsx",
+          "kind": "import-statement",
+          "original": "../kit/text.jsx"
+        },
+        {
+          "path": "src/engine.js",
+          "kind": "import-statement",
+          "original": "../engine.js"
+        },
+        {
+          "path": "src/ui/atoms.jsx",
+          "kind": "import-statement",
+          "original": "../ui/atoms.jsx"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/ui/Phone.jsx": {
+      "bytes": 2110,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/ui/icons.jsx",
+          "kind": "import-statement",
+          "original": "./icons.jsx"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/shots/capsule.jsx": {
+      "bytes": 5216,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/kit/text.jsx",
+          "kind": "import-statement",
+          "original": "../kit/text.jsx"
+        },
+        {
+          "path": "src/engine.js",
+          "kind": "import-statement",
+          "original": "../engine.js"
+        },
+        {
+          "path": "src/ui/OverlayPanel.jsx",
+          "kind": "import-statement",
+          "original": "../ui/OverlayPanel.jsx"
+        },
+        {
+          "path": "src/ui/Phone.jsx",
+          "kind": "import-statement",
+          "original": "../ui/Phone.jsx"
+        },
+        {
+          "path": "src/ui/icons.jsx",
+          "kind": "import-statement",
+          "original": "../ui/icons.jsx"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/ui/ItemsBoard.jsx": {
+      "bytes": 3516,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/ui/icons.jsx",
+          "kind": "import-statement",
+          "original": "./icons.jsx"
+        },
+        {
+          "path": "src/ui/atoms.jsx",
+          "kind": "import-statement",
+          "original": "./atoms.jsx"
+        },
+        {
+          "path": "src/ui/Phone.jsx",
+          "kind": "import-statement",
+          "original": "./Phone.jsx"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/shots/items.jsx": {
+      "bytes": 5349,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/kit/text.jsx",
+          "kind": "import-statement",
+          "original": "../kit/text.jsx"
+        },
+        {
+          "path": "src/engine.js",
+          "kind": "import-statement",
+          "original": "../engine.js"
+        },
+        {
+          "path": "src/ui/ItemsBoard.jsx",
+          "kind": "import-statement",
+          "original": "../ui/ItemsBoard.jsx"
+        },
+        {
+          "path": "src/ui/icons.jsx",
+          "kind": "import-statement",
+          "original": "../ui/icons.jsx"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/ui/OfflinePhone.jsx": {
+      "bytes": 2403,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/ui/icons.jsx",
+          "kind": "import-statement",
+          "original": "./icons.jsx"
+        },
+        {
+          "path": "src/ui/atoms.jsx",
+          "kind": "import-statement",
+          "original": "./atoms.jsx"
+        },
+        {
+          "path": "src/ui/Phone.jsx",
+          "kind": "import-statement",
+          "original": "./Phone.jsx"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/shots/offline.jsx": {
+      "bytes": 5500,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/kit/text.jsx",
+          "kind": "import-statement",
+          "original": "../kit/text.jsx"
+        },
+        {
+          "path": "src/engine.js",
+          "kind": "import-statement",
+          "original": "../engine.js"
+        },
+        {
+          "path": "src/ui/OfflinePhone.jsx",
+          "kind": "import-statement",
+          "original": "../ui/OfflinePhone.jsx"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/ui/VaultBoard.jsx": {
+      "bytes": 3203,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/ui/icons.jsx",
+          "kind": "import-statement",
+          "original": "./icons.jsx"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/shots/obsidian.jsx": {
+      "bytes": 5015,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/kit/text.jsx",
+          "kind": "import-statement",
+          "original": "../kit/text.jsx"
+        },
+        {
+          "path": "src/engine.js",
+          "kind": "import-statement",
+          "original": "../engine.js"
+        },
+        {
+          "path": "src/ui/VaultBoard.jsx",
+          "kind": "import-statement",
+          "original": "../ui/VaultBoard.jsx"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/shots/recap.jsx": {
+      "bytes": 3943,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/kit/text.jsx",
+          "kind": "import-statement",
+          "original": "../kit/text.jsx"
+        },
+        {
+          "path": "src/engine.js",
+          "kind": "import-statement",
+          "original": "../engine.js"
+        },
+        {
+          "path": "src/ui/icons.jsx",
+          "kind": "import-statement",
+          "original": "../ui/icons.jsx"
+        },
+        {
+          "path": "src/ui/atoms.jsx",
+          "kind": "import-statement",
+          "original": "../ui/atoms.jsx"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/shots/close.jsx": {
+      "bytes": 2525,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/kit/text.jsx",
+          "kind": "import-statement",
+          "original": "../kit/text.jsx"
+        },
+        {
+          "path": "src/engine.js",
+          "kind": "import-statement",
+          "original": "../engine.js"
+        },
+        {
+          "path": "src/ui/atoms.jsx",
+          "kind": "import-statement",
+          "original": "../ui/atoms.jsx"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/shots/index.js": {
+      "bytes": 941,
+      "imports": [
+        {
+          "path": "src/shots/hook.jsx",
+          "kind": "import-statement",
+          "original": "./hook.jsx"
+        },
+        {
+          "path": "src/shots/brand.jsx",
+          "kind": "import-statement",
+          "original": "./brand.jsx"
+        },
+        {
+          "path": "src/shots/capsule.jsx",
+          "kind": "import-statement",
+          "original": "./capsule.jsx"
+        },
+        {
+          "path": "src/shots/items.jsx",
+          "kind": "import-statement",
+          "original": "./items.jsx"
+        },
+        {
+          "path": "src/shots/offline.jsx",
+          "kind": "import-statement",
+          "original": "./offline.jsx"
+        },
+        {
+          "path": "src/shots/obsidian.jsx",
+          "kind": "import-statement",
+          "original": "./obsidian.jsx"
+        },
+        {
+          "path": "src/shots/recap.jsx",
+          "kind": "import-statement",
+          "original": "./recap.jsx"
+        },
+        {
+          "path": "src/shots/close.jsx",
+          "kind": "import-statement",
+          "original": "./close.jsx"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "src/film.jsx": {
+      "bytes": 603,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "src/film-store.js",
+          "kind": "import-statement",
+          "original": "./film-store.js"
+        },
+        {
+          "path": "src/engine.js",
+          "kind": "import-statement",
+          "original": "./engine.js"
+        },
+        {
+          "path": "src/shots/index.js",
+          "kind": "import-statement",
+          "original": "./shots/index.js"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/client.jsx": {
+      "bytes": 1484,
+      "imports": [
+        {
+          "path": "src/fake-api.js",
+          "kind": "import-statement",
+          "original": "./fake-api.js"
+        },
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/react-dom/client.js",
+          "kind": "import-statement",
+          "original": "react-dom/client"
+        },
+        {
+          "path": "node_modules/react-dom/index.js",
+          "kind": "import-statement",
+          "original": "react-dom"
+        },
+        {
+          "path": "src/film.jsx",
+          "kind": "import-statement",
+          "original": "./film.jsx"
+        },
+        {
+          "path": "src/engine.js",
+          "kind": "import-statement",
+          "original": "./engine.js"
+        },
+        {
+          "path": "src/shots/index.js",
+          "kind": "import-statement",
+          "original": "./shots/index.js"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    }
+  },
+  "outputs": {
+    ".build/client.js": {
+      "imports": [],
+      "exports": [],
+      "entryPoint": "src/client.jsx",
+      "inputs": {
+        "<define:process.env>": {
+          "bytesInOutput": 17
+        },
+        "node_modules/react/cjs/react.production.js": {
+          "bytesInOutput": 7620
+        },
+        "node_modules/react/index.js": {
+          "bytesInOutput": 55
+        },
+        "node_modules/scheduler/cjs/scheduler.production.js": {
+          "bytesInOutput": 3666
+        },
+        "node_modules/scheduler/index.js": {
+          "bytesInOutput": 55
+        },
+        "node_modules/react-dom/cjs/react-dom.production.js": {
+          "bytesInOutput": 3347
+        },
+        "node_modules/react-dom/index.js": {
+          "bytesInOutput": 257
+        },
+        "node_modules/react-dom/cjs/react-dom-client.production.js": {
+          "bytesInOutput": 176464
+        },
+        "node_modules/react-dom/client.js": {
+          "bytesInOutput": 257
+        },
+        "node_modules/react/cjs/react-jsx-runtime.production.js": {
+          "bytesInOutput": 368
+        },
+        "node_modules/react/jsx-runtime.js": {
+          "bytesInOutput": 54
+        },
+        "src/client.jsx": {
+          "bytesInOutput": 637
+        },
+        "src/fake-api.js": {
+          "bytesInOutput": 873
+        },
+        "src/fixtures/api.js": {
+          "bytesInOutput": 27
+        },
+        "src/film.jsx": {
+          "bytesInOutput": 400
+        },
+        "src/film-store.js": {
+          "bytesInOutput": 174
+        },
+        "src/engine.js": {
+          "bytesInOutput": 666
+        },
+        "node_modules/gsap/index.js": {
+          "bytesInOutput": 54
+        },
+        "node_modules/gsap/gsap-core.js": {
+          "bytesInOutput": 51686
+        },
+        "node_modules/gsap/CSSPlugin.js": {
+          "bytesInOutput": 18926
+        },
+        "plan.json": {
+          "bytesInOutput": 11279
+        },
+        "src/shots/index.js": {
+          "bytesInOutput": 190
+        },
+        "src/shots/hook.jsx": {
+          "bytesInOutput": 4571
+        },
+        "src/kit/text.jsx": {
+          "bytesInOutput": 602
+        },
+        "src/ui/atoms.jsx": {
+          "bytesInOutput": 1180
+        },
+        "src/ui/OverlayPanel.jsx": {
+          "bytesInOutput": 3699
+        },
+        "src/ui/icons.jsx": {
+          "bytesInOutput": 840
+        },
+        "src/shots/brand.jsx": {
+          "bytesInOutput": 2736
+        },
+        "src/shots/capsule.jsx": {
+          "bytesInOutput": 4110
+        },
+        "src/ui/Phone.jsx": {
+          "bytesInOutput": 2483
+        },
+        "src/shots/items.jsx": {
+          "bytesInOutput": 4625
+        },
+        "src/ui/ItemsBoard.jsx": {
+          "bytesInOutput": 3462
+        },
+        "src/shots/offline.jsx": {
+          "bytesInOutput": 4577
+        },
+        "src/ui/OfflinePhone.jsx": {
+          "bytesInOutput": 2573
+        },
+        "src/shots/obsidian.jsx": {
+          "bytesInOutput": 3594
+        },
+        "src/ui/VaultBoard.jsx": {
+          "bytesInOutput": 3775
+        },
+        "src/shots/recap.jsx": {
+          "bytesInOutput": 3053
+        },
+        "src/shots/close.jsx": {
+          "bytesInOutput": 2158
+        }
+      },
+      "bytes": 325695
+    }
+  }
+}

@@ -136,21 +136,27 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     /**
-     * 使用 MediaPlayer 循环播放闹钟铃声
-     * 与 Ringtone.play() 不同，MediaPlayer 可以循环播放，直到用户手动关闭
+     * 播放闹钟铃声
+     * 与 Ringtone.play() 不同，MediaPlayer 可以循环播放，直到用户手动关闭。
+     * 2026-11-08 铃声可切换：优先用户在 App 里选的铃声源
+     *（builtin: 内置 / content|file: 系统铃声选择器选中，解析见 AlarmToneSource），
+     * 未选或选中的源加载失败兜底系统默认闹钟声
      */
     private fun playAlarmRingtone(context: Context, alarmId: Int) {
         try {
             // 先停止之前的响铃
             stopRingtone()
 
-            val alarmUri: Uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-
             mediaPlayer = MediaPlayer().apply {
-                setDataSource(context, alarmUri)
                 setAudioStreamType(AudioManager.STREAM_ALARM)
                 isLooping = true  // 循环播放
+                // 用户选中源失败（文件被删/格式不支持）→ 兜底系统默认闹钟声
+                if (!AlarmToneSource.setDataSource(
+                        this, context, AlarmToneSource.selectedSource(context)
+                    )
+                ) {
+                    setDataSource(context, AlarmToneSource.defaultAlarmUri())
+                }
                 prepare()
                 start()
             }

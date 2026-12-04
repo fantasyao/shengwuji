@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>声物记 · 1.6.0 更新概览（竖版长图）</title>
+<style>
+@font-face{
+  font-family:'LXGW';
+  src:url('../../assets/LXGWWenKaiMonoGBScreen.ttf') format('truetype');
+  font-weight:400;font-style:normal;font-display:block;
+}
+:root{
+  --teal:#009688; --teal-dark:#00796B; --ink:#0F3B36; --body:#456A63; --muted:#84A29C;
+  --divider:rgba(0,150,136,.14);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#0E1918}
+body{
+  font-family:'LXGW','LXGW WenKai Mono GB Screen','Microsoft YaHei','PingFang SC',sans-serif;
+  -webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;
+  display:flex;justify-content:center;
+}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+.ic{width:22px;height:22px;fill:currentColor;display:block;flex:none}
+
+/* ═══════════ 画布 1080×1920（手机截图竖版） ═══════════ */
+.page{
+  width:1080px;height:1920px;position:relative;overflow:hidden;flex:none;
+  padding:86px 78px 66px;display:flex;flex-direction:column;
+  background:
+    radial-gradient(760px 620px at 92% -4%, rgba(0,150,136,.20), transparent 70%),
+    radial-gradient(680px 560px at -10% 104%, rgba(25,118,210,.10), transparent 72%),
+    linear-gradient(160deg,#F8FDFC 0%,#EBF7F4 52%,#DEEDEB 100%);
+}
+.page::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:radial-gradient(rgba(0,120,110,.05) 1px, transparent 1px);
+  background-size:26px 26px;
+}
+.orb{position:absolute;border-radius:50%;pointer-events:none}
+.o1{width:520px;height:520px;right:-140px;top:-180px;background:radial-gradient(circle,rgba(0,150,136,.20),rgba(0,150,136,0) 68%)}
+.o2{width:440px;height:440px;left:-160px;bottom:-160px;background:radial-gradient(circle,rgba(25,118,210,.14),rgba(25,118,210,0) 70%)}
+.o3{width:300px;height:300px;right:120px;bottom:180px;background:radial-gradient(circle,rgba(46,159,92,.12),rgba(46,159,92,0) 70%)}
+
+/* 顶部 */
+.top{position:relative;z-index:3;display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:14px}
+.brand .logo{
+  width:46px;height:46px;border-radius:14px;display:grid;place-items:center;color:#fff;
+  background:linear-gradient(150deg,#12B5A4,#00796B);
+  box-shadow:0 7px 16px rgba(0,121,107,.30),inset 0 1px 0 rgba(255,255,255,.4);
+}
+.brand .logo .ic{width:26px;height:26px}
+.brandname{font-size:32px;color:var(--ink);font-weight:700;letter-spacing:.07em}
+.ver{
+  display:inline-flex;align-items:center;gap:9px;padding:11px 21px;border-radius:999px;
+  font-size:23px;letter-spacing:.10em;color:var(--teal-dark);
+  background:rgba(255,255,255,.66);border:1px solid rgba(0,150,136,.24);
+}
+.ver i{width:8px;height:8px;border-radius:50%;background:#12B5A4;box-shadow:0 0 0 4px rgba(18,181,164,.16)}
+
+/* 标题区 */
+.head{position:relative;z-index:3;margin-top:74px}
+.step{
+  display:inline-flex;align-items:center;gap:9px;padding:10px 21px;border-radius:999px;
+  font-size:22px;letter-spacing:.10em;color:var(--teal-dark);
+  background:rgba(0,150,136,.10);border:1px solid rgba(0,150,136,.22);
+}
+.step .ic{width:18px;height:18px}
+h1{
+  font-size:103px;line-height:1.16;color:var(--ink);font-weight:700;letter-spacing:.01em;
+  margin-top:26px;
+}
+h1 em{font-style:normal;color:var(--teal-dark)}
+.lead{font-size:31px;line-height:1.7;color:var(--body);margin-top:26px;letter-spacing:.005em}
+
+/* 条目列表 */
+.items{
+  position:relative;z-index:3;list-style:none;flex:1;
+  display:flex;flex-direction:column;gap:26px;margin-top:64px;
+}
+.items li{
+  position:relative;flex:1;display:flex;align-items:center;gap:28px;padding:0 44px 0 40px;
+  border-radius:28px;background:rgba(255,255,255,.78);
+  border:1px solid var(--divider);
+  box-shadow:0 12px 30px rgba(8,45,40,.055);
+}
+.icon{
+  width:96px;height:96px;border-radius:28px;display:grid;place-items:center;flex:none;
+}
+.icon .ic{width:50px;height:50px}
+.it-blue .icon{background:rgba(25,118,210,.11);color:#1565C0}
+.it-teal .icon{background:rgba(0,150,136,.12);color:#00796B}
+.it-green .icon{background:rgba(46,159,92,.13);color:#2A8F53}
+.it-purple .icon{background:rgba(174,130,228,.16);color:#8E5BD0}
+.txt{display:flex;align-items:baseline;gap:14px;flex:1;min-width:0}
+h2{font-size:43px;font-weight:700;color:var(--ink);letter-spacing:.01em;flex:none}
+.dash{font-size:28px;color:rgba(15,59,54,.28);flex:none}
+.desc{font-size:29px;line-height:1.5;color:#4A6E67;white-space:nowrap}
+.no{
+  position:absolute;right:28px;top:24px;
+  font-size:34px;font-weight:700;color:rgba(15,59,54,.11);letter-spacing:.04em;
+}
+
+/* 底部提示 */
+.more{
+  position:relative;z-index:3;margin-top:38px;
+  display:flex;align-items:center;justify-content:center;gap:18px;
+  padding:22px 28px;border-radius:999px;
+  background:rgba(0,150,136,.08);border:1px dashed rgba(0,150,136,.34);
+  font-size:28px;color:#2F6B62;letter-spacing:.02em;
+}
+.more b{color:var(--teal-dark);font-weight:700}
+.more .ic{width:24px;height:24px;color:var(--teal-dark);transform:rotate(90deg)}
+.foot{
+  position:relative;z-index:3;margin-top:auto;padding-top:40px;
+  display:flex;align-items:center;justify-content:center;gap:14px;
+  font-size:22px;color:#8FA9A3;letter-spacing:.10em;
+}
+.foot i{width:36px;height:1px;background:rgba(15,59,54,.14)}
+</style>
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M12 15.2c1.77 0 3.2-1.43 3.2-3.2s-1.43-3.2-3.2-3.2-3.2 1.43-3.2 3.2 1.43 3.2 3.2 3.2zM9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><path d="M19 2h-4.18C14.4.84 13.3 0 12 0c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 18H5V4h2v3h10V4h2v16z"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></symbol>
+</svg>
+
+<section class="page">
+  <div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
+
+  <header class="top">
+    <div class="brand">
+      <div class="logo"><svg class="ic"><use href="#i-mic"/></svg></div>
+      <div class="brandname">声物记</div>
+    </div>
+    <span class="ver"><i></i>V1.6.0</span>
+  </header>
+
+  <div class="head">
+    <span class="step"><svg class="ic"><use href="#i-bolt"/></svg>本次更新 · 四个重点</span>
+    <h1>1.6.0<br><em>更新概览</em></h1>
+    <p class="lead">不逐条念更新日志，先说四件你每天都用得上的事。</p>
+  </div>
+
+  <ul class="items">
+    <li class="it-blue">
+      <span class="icon"><svg class="ic"><use href="#i-camera"/></svg></span>
+      <div class="txt">
+        <h2>截图存笔记</h2>
+        <span class="dash">—</span>
+        <span class="desc">长按复制键，截屏直接存成附件</span>
+      </div>
+      <span class="no">01</span>
+    </li>
+    <li class="it-teal">
+      <span class="icon"><svg class="ic"><use href="#i-sync"/></svg></span>
+      <div class="txt">
+        <h2>多端双向同步</h2>
+        <span class="dash">—</span>
+        <span class="desc">笔记和图片，改哪端都跟着变</span>
+      </div>
+      <span class="no">02</span>
+    </li>
+    <li class="it-green">
+      <span class="icon"><svg class="ic"><use href="#i-paste"/></svg></span>
+      <div class="txt">
+        <h2>剪贴板存笔记</h2>
+        <span class="dash">—</span>
+        <span class="desc">刚复制的内容，一键存下来</span>
+      </div>
+      <span class="no">03</span>
+    </li>
+    <li class="it-purple">
+      <span class="icon"><svg class="ic"><use href="#i-search"/></svg></span>
+      <div class="txt">
+        <h2>语音搜索</h2>
+        <span class="dash">—</span>
+        <span class="desc">说「搜索 + 关键词」，直接跳浏览器</span>
+      </div>
+      <span class="no">04</span>
+    </li>
+  </ul>
+
+  <div class="more">
+    <span>以上是本次重点 · <b>完整细节请看后面几张图</b></span>
+    <svg class="ic"><use href="#i-chevron"/></svg>
+  </div>
+
+  <div class="foot"><i></i>声物记 · 离线语音随手记<i></i></div>
+</section>
+
+</body>
+</html>

@@ -12,6 +12,35 @@
 - **采样率**: 16kHz
 - **声道**: Mono（单声道）
 - 通过录音流实时捕获音频数据
+- **输入设备**: 开麦前按设置档位选手机麦/耳机麦（自动档按距离传感器），见下节
+- **配置构建**: 五处录音入口（record_tab 手动 + 搬家模式、diary_tab、list_tab、overlay_voice_memo）统一走 `buildRecordingConfig()`，不再各自写死 RecordConfig
+
+### 录音输入选择（手机麦 / 耳机麦，2026-11-24 用户要求）
+
+背景：戴着耳机录音会走耳机麦（用户自评耳机麦音质差）；但手机放兜里盲按音量键时又需要耳机麦。`record` 插件默认 `manageBluetooth: true`，检测到蓝牙录音设备就自动拉起 SCO——这是「戴耳机就走耳机麦」的直接原因，不是系统随机切。
+
+**不做「双份同时录」**：Android 同一时刻基本只有一条录音通路（同一 App 内开两个 `AudioRecord`，多数机型两路同源或第二路拿不到数据；蓝牙只有一条 SCO 链路，用耳机麦时手机麦常被 HAL 关闭做回音参考）。跨机型不可靠，改为**每次开麦前选一路**。
+
+三档（prefs `recording_input_mode`，默认 `auto`）：
+
+| 档位 | 行为 |
+|---|---|
+| 自动（推荐） | 距离传感器被遮挡（口袋/贴耳）→ 耳机麦；否则手机麦 |
+| 手机麦克风 | `AndroidRecordConfig(manageBluetooth: false)` 阻止自动拉起 SCO；再用 `RecordConfig.device` 把内置麦设为偏好设备 |
+| 耳机麦克风 | 维持插件默认路由（蓝牙自动 SCO、有线自动切有线麦），不指定 device |
+
+**零延迟设计**：距离传感器在进程入口（`ShengwujiApplication.onCreate`）注册一次常驻监听、缓存遮挡布尔值；开麦前只读缓存（MethodChannel `getProximityState`，往返 <5ms），不现场注册等回调。无传感器设备 `hasSensor=false`，自动档固定手机麦。
+
+**已知限制**：
+- 有线耳机：`setPreferredDevice` 只是偏好提示，部分 ROM 会忽略并强制走耳机麦（系统限制，无法程序化强制）。
+- 耳机麦档用蓝牙时会短暂切走耳机音乐（SCO/HFP 通话信道）。
+- 外部输入法（fcitx5 语音输入）由输入法自己录音，不受本设置影响。
+- 设置页改动立即生效：各入口开麦前 `prefs.reload()`（悬浮窗是独立 engine，不 reload 读不到主 App 的新值）。
+
+**关键文件**：
+- Dart：`lib/utils/recording_input.dart`（档位 / 自动判定 / 配置构建）、`lib/settings/recording_input_settings_page.dart`
+- Kotlin：`ProximitySensor.kt`（常驻监听 + `getProximityState` 快照，主 App 与悬浮窗两个通道各注册一次）
+- 测试：`test/recording_input_test.dart`（判定纯函数）、`test/recording_input_settings_page_test.dart`
 
 ### 2. 识别阶段（Sherpa-ONNX）
 - **库**: `sherpa_onnx: ^1.12.21`
@@ -21,6 +50,17 @@
 - **执行位置**: 常驻 worker isolate（2026-08-27 起迁入，主 isolate 只收发消息——PCM 传进、文本传出，详见下文"识别 worker isolate 架构"。decode 是同步 FFI 阻塞调用，历史上在主 isolate 执行导致长录音 UI 冻结）
 
 ### 3. 文本处理（TextProcessor）
+
+> **前置：识别出口统一清理（2026-11-24，`lib/utils/speech_text_cleaner.dart`）**
+> `RecognizerSingleton.transcribe` 出口对全部识别入口统一做一次 `cleanSpeechText`：
+> 清 `<|...|>` 富标签、`<|nospeech|>` 归空、只去 CJK 之间的 token 空格（**保留拉丁
+> 词间空格**）、相邻标点折叠为最强的一个（数字内 `. , :` 不折叠，版本号/时间/千分位
+> 安全）、保留换行。由此各调用点的 `TextProcessor.process` 统一用
+> `removeSpaces: false`；唯一例外是 `list_tab` 的查询词（刻意粘合，见其注释）。
+> 长录音 VAD 多段结果改用 `joinSpeechSegments` 拼接（标点叠合去重、拉丁边界补空格），
+> 不再 `join('')` 拼出 `。，` / `Helloworld`。
+> 借鉴 CyIME 整句定稿的纯文本处理，但**不做**句尾标点降级（降级要整段重读兜底，
+> 见 `docs/plans/2026-11-24-cyime-speech-optimizations.md` 的 P2 清单）。
 
 两阶段纠错系统：
 
@@ -202,6 +242,107 @@ worker 单线程逐条处理消息，天然 FIFO：搬家模式 VAD 连发多段
 3. `diary_tab.refreshEngine` 的 hasEverInitialized 分支判 `!isReady || !isServingLatestModel` 两者其一即触发后台预热——只判 isReady 会把模型热切换（旧模型活着 isReady=true 但服务旧路径）短路掉。
 4. 各 tab 本地 `isReady` 状态与门面状态可能短暂不一致（释放后本地仍 true），一律以 `_recognizerManager.isReady` 为准做转写前守卫。
 
+## 在线识别升级（2026-11-05 起）
+
+本地先出结果、在线升级精度、失败补跑——锤子闪电胶囊方案的倒置版。**默认关闭**：用户在设置页「在线识别」自填 API Key 并打开开关才生效，不填 = 纯本地识别，行为与旧版逐字节一致（隐私定位「离线识别，隐私放心」保住例外透明化：开启时设置页明示录音会上传到用户填写的服务商）。
+
+### 方案定稿口径（2026-11-04 与用户讨论定稿）
+
+- **不做网络预判**：锤子原方案是"开录时判网络不好才走本地"，网络判断天然不可靠（录一半断网/弱网 hang）。倒置为"本地永远先跑（<1s 出结果）、在线永远尝试"，网络好坏由「请求是否成功」天然判定，最坏情况延迟与纯本地一致
+- **双路语义 = 本地为占位、在线为准**，不是"谁先到取谁"（本地几乎总先到，按先到取永远用不上在线精度）
+- **一次性文件转写**（非流式）：同步 HTTP，上传的正是识别链路已落盘的 16kHz 单声道 WAV，零转码。流式（边说边出字）留作二期
+- **服务商（2026-11-05 国内化扩充，2026-11-15 增腾讯云；逐家核实过官方文档）**：
+
+| 服务商 | 协议形态 | 鉴权 | 默认模型 | Key 获取 |
+|---|---|---|---|---|
+| 硅基流动（默认） | OpenAI 兼容 `POST {base}/audio/transcriptions`，multipart 上传 → `{"text":...}` | Bearer | FunAudioLLM/SenseVoiceSmall | cloud.siliconflow.cn/account/ak |
+| 阿里云百炼 | `POST {base}/chat/completions`，JSON，音频转 base64 data URI 塞 `input_audio`（**没有** multipart 转写端点）→ `choices[0].message.content` | Bearer（DashScope Key） | qwen3-asr-flash | bailian.console.aliyun.com（API Key 页） |
+| 火山引擎豆包 | `POST {base}/api/v3/auc/bigmodel/recognize/flash`，JSON + base64 音频 → `result.text` | `X-Api-Key` + `X-Api-Resource-Id: volc.bigasr.auc_turbo` | bigmodel | console.volcengine.com/speech/app |
+| 腾讯云 | 按时长分流：**≤60 秒一句话识别**（`POST https://asr.tencentcloudapi.com/`，JSON + base64 音频 → `Response.Result`，硬限 60 秒 / 3MB）；**超过 60 秒或一句话失败回落极速版**（`POST https://asr.cloud.tencent.com/asr/flash/v1/{appid}?{字典序参数}`，原始 WAV 字节作 body → `flash_result[0].text`，上限 100MB / 2 小时），均同步返回 | 一句话：TC3-HMAC-SHA256（云 API 通用签名）；极速版：`Authorization: Base64(HMAC-SHA1(签名原文, SecretKey))` + URL 带 APPID/SecretId | 16k_zh（一句话可选 16k_zh-PY；16k_zh_en 仅极速版支持） | console.cloud.tencent.com/cam/capi（需先在语音识别控制台开通服务） |
+
+  协议分发在 `OnlineTranscriber`（switch provider），配置存 `online_asr_provider`；旧版用户（无 provider key）回落 openai 兼容路径，已存的自定义地址不丢。**讯飞不接**：其文件转写是异步任务制（提交+轮询）+ HMAC 签名，面向 5 分钟以上长音频，与「秒回短录音」场景错位（设置页引导卡有说明）。Groq/OpenAI 从引导卡移除（国内用户基本不用），但硅基流动一项本质是 OpenAI 兼容格式，改地址仍可接任何兼容服务商。
+
+  腾讯云按时长分流两个接口（2026-11-15 用户要求）：**≤60 秒走一句话识别**（硬限 60 秒 / 3MB），**超过走录音文件识别极速版**（100MB / 2 小时）。动机是两个接口各有独立的免费额度包，分流让两份额度都用上，短录音延迟也更低；一句话失败（额度用尽/引擎不支持/网络抖动）自动回落极速版一次，避免短录音卡在补跑队列。时长按 WAV 文件字节估算（16k/16bit/mono = 32000 字节/秒，全 App 录音链路只产出这一种格式），安全阈值取 58 秒 / 原始 2.2MB（base64 后约 2.93MB，留 60 秒与 3MB 双重余量）。两套签名完全不同：一句话是云 API 通用 TC3-HMAC-SHA256，极速版是 HMAC-SHA1（参数按字典序拼 `POST + host + path + ? + query`）；`timestamp` 与服务器相差超 3 分钟都会报签名失败（手机时间不准时的经典坑）。凭据是 APPID + SecretId + SecretKey 三件套，三项都存 flutter_secure_storage，SecretKey 只参与本地签名、明文不上传。
+- **接入范围**：diary_tab + 悬浮窗语音胶囊（真正存 WAV + diary 行的两条链路）；record_tab 不接——其识别结果是"待用户确认的表单输入/搬家模式即时入库"，无音频落盘，在线替换要改已存物品，改动大收益小；list_tab 语音搜索不接（即时查询不入库，在线往返拖慢搜索）
+
+### 数据流
+
+```
+录音停止 → 本地识别 + 后处理 → 入库（速度兜底，链路不变）
+         → fire-and-forget upgradeDiary(diaryId, localText)
+             ├─ 配置不可用 → 零开销直通（不打标记不建队列）
+             ├─ markDiaryPendingOnline：local_text + asr_pending=1
+             ├─ OnlineTranscriber 上传 WAV → {"text": ...}
+             ├─ postProcessOnlineText：清理 → 热词 → 上下文纠错 → 清单提取（与本地同管线）
+             ├─ 质量守卫：语言跑飞 / 严重丢字 → clearPending，保留本地（不覆盖）
+             ├─ 成功 && content == local_text（用户没改过）→ applyDiaryOnlineResult 替换
+             ├─ 用户已编辑 → clearDiaryPendingOnline（尊重编辑，永不覆盖）
+             └─ 失败/超时 → asr_attempts+1 留队列
+补跑队列 processPendingQueue（单飞）：
+  触发点 = 主 App 前台恢复(main.dart) + 每次新录音完成(diary_tab 阶段6)
+           + 设置页「立即补跑」按钮
+  WHERE asr_pending=1 AND audio_path 非空 AND asr_attempts<5，按 id ASC
+  一条失败整轮中止（断网/坏 Key 场景不把剩余音频白传一遍）
+```
+
+### 编辑冲突保护（⚠️ 核心不变量）
+
+DB 行存 `local_text`（本地识别最终文本）作为对比基准。在线结果落地前重读行：`content != local_text` = 用户已改 → 永不覆盖。锤子当年是系统级胶囊没有编辑机会，本应用条目可编辑，这层必须存在。
+
+### 在线结果质量守卫（2026-11-24）
+
+只靠 `content == local_text` 挡不住「在线把整段识别成另一种语言 / 只剩几个字」的劣化
+——内容确实变了，覆盖反而伤用户。`onlineResultDegraded(local, online)` 两道保守判据，
+命中即清 pending（避免每次补跑白传额度）、保留本地结果：
+
+- **语言跑飞**：在线文本含假名/韩文/西里尔/阿拉伯等外文脚本，而本地没有
+- **严重丢字**：本地有声单元 ≥ 4 且在线不足一半（标点/空白/Markdown 符号不计）
+
+在线结果清洗后为空（如只剩 `<|nospeech|>`）同样拒收。判据刻意留宽：本地本就含假名
+（用户说日文）不触发外文判据；本地过短（<4 单元）不做字数判定。
+
+### 本月用量统计（2026-11-15 用户要求）
+
+设置页底部展示当前服务商的「本月已识别 N 次 · 音频累计 X」。次数与时长都展示——各厂商计费口径不同（腾讯云一句话按次、极速版按时长），用户可对照自己的免费额度包或账单。
+
+- **次数口径：成功返回才记**（含空文本响应），失败/未发出不计——与厂商「只对成功识别计费」一致，避免虚高；成功返回后即记，即使随后因用户已编辑/条目已删而未替换，额度也已消耗
+- **时长口径：上传音频的实际长度**（WAV 字节估算，向上取整到秒、至少 1 秒），不是请求耗时；0.5 秒的测试请求按 1 秒记，设置页「发送测试请求」成功同样计入（它也真实消耗一次额度）
+- **存储**：SharedPreferences `online_asr_usage_{yyyyMM}_{provider}_count` / `_seconds`，按服务商分开累计、按本机日期自然月分组；跨月读不到旧 key 自动归零（旧月数据留在 prefs 不展示，体积极小）
+- **并发**：读-改-写在主 App 与悬浮窗两个 engine 同时上报时理论上可能丢一次，统计定位为本机近似值；识别主链路不依赖它，丢一次不影响功能
+
+### DB v20（diary 新增 4 列）
+
+| 列 | 语义 |
+|---|---|
+| `asr_source` | 0=本地 1=在线 |
+| `asr_pending` | 1=待在线优化（补跑队列成员，列表卡显示「待优化」小标记） |
+| `asr_attempts` | 该条已尝试次数，上限 5（坏 Key/断网不能每次前台恢复白传全队音频） |
+| `local_text` | 本地识别最终文本（编辑冲突对比基准） |
+
+打标记/清标记/计次数**不 bump updated_at**（内部状态非用户编辑，不触发云同步 LWW）；只有 `applyDiaryOnlineResult` 替换内容时才按 updateDiary 同款语义 bump（内容真变了，随云同步走）。
+
+### 关键文件
+
+- `lib/online_asr/online_asr_config.dart` - 配置（prefs 存开关/地址/模型；Key 存 flutter_secure_storage，与云同步密码同款）
+- `lib/online_asr/online_transcriber.dart` - 多服务商转写客户端（OpenAI 兼容 multipart / 阿里·火山 base64 JSON / 腾讯云一句话 TC3 + 极速版 HMAC-SHA1 按时长分流；dio 构造注入可测）
+- `lib/online_asr/online_asr_upgrade.dart` - 升级协调器（upgradeDiary / processPendingQueue / postProcessOnlineText / onContentReplaced 回调；成功转写后记用量）
+- `lib/online_asr/online_asr_usage.dart` - 本月用量统计（成功次数 + 音频时长，按服务商/自然月存 prefs）
+- `lib/utils/speech_text_cleaner.dart` - 识别文本清理（`cleanSpeechText` / `joinSpeechSegments` / `onlineResultDegraded`）
+- `lib/settings/online_asr_settings_page.dart` - 设置二级页（开关/Key/地址/模型/发送测试请求/立即补跑/本月用量）
+- `lib/db_helper.dart` - v20 迁移 `_ensureV20Schema`（PRAGMA 自愈模式）+ 5 个 asr_* 方法
+- 接线点：diary_tab `_processRecognizedText`（3 处保存路径 + initState/dispose 回调 + stopListening 阶段6 补跑触发）、overlay_voice_memo 3.5 回填后、main.dart resumed
+- 测试：`test/online_asr_upgrade_test.dart`（单 test 多阶段纪律）、`test/online_asr_usage_test.dart`、`test/db_upgrade_v20_test.dart`、`test/online_asr_config_test.dart`、`test/online_transcriber_test.dart`、`test/online_asr_settings_page_test.dart`、`test/speech_text_cleaner_test.dart`
+
+### 已知代价与取舍
+
+- 在线转写按服务商计费（用户自己的 Key，成本自担）
+- 在线结果替换发生在落库后 1~3s，用户盯着列表看会看到文字被替换：同 engine 由 `onContentReplaced` 实时刷新（主 App diary_tab 与悬浮窗 overlay_home 各自注册——2026-11-15 补齐悬浮窗：此前面板正开着时永远显示本地文本，要重开浮窗才刷新）；另一侧 engine 由 `applyDiaryOnlineResult` 内的 `DiarySyncBridge.bump` 通知，回前台/展开面板时重查
+- 清单提取对悬浮窗条目也执行（本地悬浮窗链路不做清单提取）——在线替换是整段重写，功能口径统一，「代办 xxx」无论哪个入口录的都成清单
+- flutter_secure_storage 在极端 ROM 上 Keystore 异常 → Key 读不到 → 自动退化纯本地（容错而非报错）
+- 阿里/火山走 base64 JSON 上传，约 50 分钟以上的录音（JSON 体 >100MB）打不出去——失败进补跑队列、尝试上限后停住，条目保留本地结果不受影响；硅基流动 multipart 与腾讯云原始字节均无此限制（腾讯云上限 100MB / 2 小时）
+- 火山/腾讯 adapter 的请求体与签名按官方文档（2026-11 核实）实现，但无真实 Key 实测过——设置页「发送测试请求」是装机后的第一个验证点，失败时 SnackBar 透出服务端错误信息（腾讯云会透出 `code`/`Error.Code` 与 `message`）
+- 腾讯云短录音一句话识别失败会静默回落极速版（额度耗尽时仍能出结果，但这一条消耗的是极速版额度）；两份额度都用尽时条目留补跑队列，本地结果不受影响
+
 ## 录音触发方式
 
 应用支持三种录音触发方式：
@@ -374,3 +515,7 @@ main() → RecognizerSingleton.preloadModelPath()
 ### 模型文件
 - `model.int8.onnx` - 模型权重（SenseVoice）
 - `tokens.txt` - Token 列表
+
+## Changelog
+
+- 2026-11-24：新增「录音输入」三档（自动 / 手机麦克风 / 耳机麦克风，prefs `recording_input_mode`，默认自动）——用户反馈戴耳机录音会被切到耳机麦（自评耳机麦音质差），但手机放兜里盲按音量键时又需要耳机麦。① 不做双份同时录（Android 同一时刻基本只有一条录音通路，跨机型不可靠），改为开麦前选一路：自动档按距离传感器遮挡状态切耳机麦/手机麦，手机麦档用 `AndroidRecordConfig(manageBluetooth: false)` 防插件自动拉 SCO 并用 `RecordConfig.device` 把内置麦设为偏好设备；② 零延迟：`ProximitySensor.kt` 在 `ShengwujiApplication.onCreate` 常驻监听并缓存遮挡布尔值，录音入口只读缓存（`getProximityState`，主 App 与悬浮窗两个通道各注册），不现场采样；③ 五处录音入口（record_tab 手动+搬家、diary_tab、list_tab、overlay_voice_memo）统一走 `buildRecordingConfig()`，设置页切档立即生效（各入口 `prefs.reload()` 兼顾独立 overlay engine）；④ 设置页二级页 + 入口行摘要，页面展示传感器状态与「当前实际」；有线耳机设备提示可能被部分 ROM 忽略、蓝牙耳机麦会切走音乐、fcitx 外部输入法不受影响等限制写入设置页说明；新增判定纯函数 7 例 + 设置页 3 例；flutter analyze 0 error、flutter test 1258 全过、compileDebugKotlin 通过；真机（蓝牙/有线耳机）待装包验证

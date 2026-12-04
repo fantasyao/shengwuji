@@ -31,6 +31,20 @@ import java.util.TimeZone
  * 必失败），旧 Boolean 只能统一回"请检查日历权限"误导用户。码值与 Dart 侧
  * lib/diary_tab.dart / lib/overlay/accessibility_overlay.dart 的字面量互为
  * 硬编码副本，改动必须三处同步。
+ *
+ * 2026-11-08 事件回收链路（用户要求：便签删除/归档联动日历）：
+ * - addCalendarEvent 改回 Pair(结果码, eventId)——Dart 侧把 eventId 存进
+ *   diary.calendar_event_id（v22），之后删除/归档才知道该操作日历里哪条事件。
+ *   同一便签重复创建提醒时旧事件 id 被覆盖，成为无人认领的孤儿事件（仍然
+ *   照常响铃）——单标题多时间实体的长文便签可能触发，接受此边界不过度设计。
+ * - deleteCalendarEvent：删事件（Reminders 行由 Provider 级联清）+ 取消响铃闹钟。
+ * - completeCalendarEvent（归档形态）：事件保留作记录，只取消响铃闹钟 +
+ *   删 Reminders 行（日历到点不再弹通知）+ 标题加 ✅ 前缀 + HAS_ALARM 置 0。
+ *   恢复归档不回填提醒（恢复后仍是已完成形态，用户需重新创建提醒）。
+ * - 两个回收方法都会先判断"正响铃的是不是这条闹钟"（is_alarm_ringing +
+ *   current_alarm_id 双条件），是则 stopAlarmCompletely 静音——归档/删除
+ *   响铃中的便签应当场停铃；不能无条件调 stopAlarmCompletely，否则删
+ *   B 事件会误停正在响的 A。
  */
 object CalendarEventHelper {
 
@@ -40,6 +54,9 @@ object CalendarEventHelper {
     const val RESULT_NO_CALENDAR_ACCOUNT = "no_calendar_account"
     const val RESULT_PERMISSION_DENIED = "permission_denied"
     const val RESULT_WRITE_FAILED = "write_failed"
+
+    /** 归档完成前缀（completeCalendarEvent 写入；幂等判据 = startsWith） */
+    const val COMPLETE_PREFIX = "✅ "
 
     /** 日历写权限是否已授予（读+写都需 granted；悬浮窗/主 App 通用检查） */
     fun hasCalendarPermission(context: Context): Boolean {
@@ -58,7 +75,9 @@ object CalendarEventHelper {
 
     /**
      * 写入系统日历事件，enableAlarm 时同时用 AlarmManager 设置精确闹钟
-     * （持续响铃，不依赖日历通知）。返回结果码（见 RESULT_* 常量）。
+     * （持续响铃，不依赖日历通知）。返回 (结果码, eventId)：eventId 仅在
+     * RESULT_OK 且事件插入成功时非空，Dart 侧存进 diary.calendar_event_id
+     * （v22）供删除/归档时回收日历侧（见文件头注释 2026-11-08 节）。
      *
      * 注意事项：
      * 1. 必须获取有效的 CALENDAR_ID（不能硬编码 1）
@@ -71,10 +90,10 @@ object CalendarEventHelper {
         timestamp: Long,
         title: String,
         enableAlarm: Boolean
-    ): String {
+    ): Pair<String, Long?> {
         if (timestamp <= 0L) {
             println("❌ [Calendar] 无效的时间戳: $timestamp")
-            return RESULT_INVALID_TIME
+            return Pair(RESULT_INVALID_TIME, null)
         }
 
         try {
@@ -82,7 +101,7 @@ object CalendarEventHelper {
             val calendarId = getAvailableCalendarId(context)
             if (calendarId == null) {
                 println("❌ [Calendar] 未找到可用的日历账户")
-                return RESULT_NO_CALENDAR_ACCOUNT
+                return Pair(RESULT_NO_CALENDAR_ACCOUNT, null)
             }
             println("📅 [Calendar] 使用日历账户 ID: $calendarId")
 
@@ -107,14 +126,14 @@ object CalendarEventHelper {
             val eventUri = context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
             if (eventUri == null) {
                 println("❌ [Calendar] 插入日历事件失败（返回 null）")
-                return RESULT_WRITE_FAILED
+                return Pair(RESULT_WRITE_FAILED, null)
             }
 
             // 3. 从返回的 URI 中提取事件 ID
             val eventId = eventUri.lastPathSegment?.toLongOrNull()
             if (eventId == null) {
                 println("⚠️ [Calendar] 无法解析事件 ID，事件已创建但无法添加提醒")
-                return RESULT_OK // 事件已创建，只是无法添加提醒
+                return Pair(RESULT_OK, null) // 事件已创建，只是无法添加提醒
             }
             println("📅 [Calendar] 事件创建成功, ID: $eventId")
 
@@ -130,14 +149,135 @@ object CalendarEventHelper {
                 insertStartReminder(context, eventId)
             }
 
-            return RESULT_OK
+            return Pair(RESULT_OK, eventId)
 
         } catch (e: SecurityException) {
             println("❌ [Calendar] 权限不足: ${e.message}")
-            return RESULT_PERMISSION_DENIED
+            return Pair(RESULT_PERMISSION_DENIED, null)
         } catch (e: Exception) {
             println("❌ [Calendar] 写入失败: ${e.message}")
-            return RESULT_WRITE_FAILED
+            return Pair(RESULT_WRITE_FAILED, null)
+        }
+    }
+
+    /**
+     * 删除日历事件（便签删除联动，2026-11-08）：取消响铃闹钟 + 删事件本体
+     * （Reminders 行由 Calendar Provider 级联清）。正响铃的是这条闹钟时先静音。
+     * 返回是否确有事件被删（0 行 = 用户已在日历里手删/事件本就无，静默视为成功）。
+     */
+    fun deleteCalendarEvent(context: Context, eventId: Long): Boolean {
+        cancelScheduledAlarm(context, eventId)
+        stopRingingIfCurrent(context, eventId)
+        return try {
+            val deleted = context.contentResolver.delete(
+                CalendarContract.Events.CONTENT_URI,
+                "${CalendarContract.Events._ID} = ?",
+                arrayOf(eventId.toString())
+            )
+            println("🗑️ [Calendar] 删除日历事件 eventId=$eventId，删除行数=$deleted")
+            deleted > 0
+        } catch (e: SecurityException) {
+            println("❌ [Calendar] 删除事件失败（权限不足）: ${e.message}")
+            false
+        } catch (e: Exception) {
+            println("❌ [Calendar] 删除事件失败: ${e.message}")
+            false
+        }
+    }
+
+    /**
+     * 事件转「已完成」形态（便签归档联动，2026-11-08）：事件保留在日历里作
+     * 记录，但到点不再提醒——取消响铃闹钟 + 删 Reminders 行（关掉「开始时」
+     * 日历通知）+ 标题加 ✅ 前缀（幂等，已带前缀不再加）+ HAS_ALARM 置 0
+     * （日历 UI 显示回「无提醒」，与实际行为一致）。正响铃的是这条闹钟时先静音。
+     */
+    fun completeCalendarEvent(context: Context, eventId: Long): Boolean {
+        cancelScheduledAlarm(context, eventId)
+        stopRingingIfCurrent(context, eventId)
+        return try {
+            // 删提醒行：enableAlarm=false 路径有「开始时」提醒；开闹钟路径本无
+            // 提醒行，删 0 行也无妨（不区分路径，统一清）
+            val removedReminders = context.contentResolver.delete(
+                CalendarContract.Reminders.CONTENT_URI,
+                "${CalendarContract.Reminders.EVENT_ID} = ?",
+                arrayOf(eventId.toString())
+            )
+
+            // 读现标题决定是否加前缀（同一事件重复归档/恢复再归档不叠前缀）
+            val values = android.content.ContentValues()
+            val projection = arrayOf(CalendarContract.Events.TITLE)
+            var cursor = context.contentResolver.query(
+                CalendarContract.Events.CONTENT_URI,
+                projection,
+                "${CalendarContract.Events._ID} = ?",
+                arrayOf(eventId.toString()),
+                null
+            )
+            val currentTitle = if (cursor != null && cursor.moveToFirst()) {
+                cursor.getString(cursor.getColumnIndexOrThrow(CalendarContract.Events.TITLE))
+            } else null
+            cursor?.close()
+
+            if (currentTitle != null && !currentTitle.startsWith(COMPLETE_PREFIX)) {
+                values.put(CalendarContract.Events.TITLE, COMPLETE_PREFIX + currentTitle)
+            }
+            // HAS_ALARM 置 0：提醒行已清，日历里不该再显示「有提醒」
+            //（创建时恒置 1 的镜像操作；title 可能无改动，这里统一一并写）
+            values.put(CalendarContract.Events.HAS_ALARM, 0)
+            val updated = context.contentResolver.update(
+                CalendarContract.Events.CONTENT_URI,
+                values,
+                "${CalendarContract.Events._ID} = ?",
+                arrayOf(eventId.toString())
+            )
+            println("✅ [Calendar] 事件转已完成 eventId=$eventId（删提醒 $removedReminders 条，更新 $updated 行）")
+            true
+        } catch (e: SecurityException) {
+            println("❌ [Calendar] 事件转已完成失败（权限不足）: ${e.message}")
+            false
+        } catch (e: Exception) {
+            println("❌ [Calendar] 事件转已完成失败: ${e.message}")
+            false
+        }
+    }
+
+    /**
+     * 取消 addCalendarEvent → scheduleAlarm 设置的精确闹钟。
+     * PendingIntent 匹配规则：Intent filterEquals 不比对 extras，requestCode
+     * 相同（= eventId.toInt()，与 scheduleAlarm 同源）即命中——这里不 putExtra
+     * 也能匹配上响铃闹钟。
+     */
+    private fun cancelScheduledAlarm(context: Context, eventId: Long) {
+        try {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                eventId.toInt(),
+                Intent(context, AlarmReceiver::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            alarmManager.cancel(pendingIntent)
+            println("🔕 [Calendar] 已取消响铃闹钟 (alarmId=${eventId.toInt()})")
+        } catch (e: Exception) {
+            println("⚠️ [Calendar] 取消响铃闹钟失败: ${e.message}")
+        }
+    }
+
+    /**
+     * 正响铃的是这条闹钟时立即静音（归档/删除响铃中的便签）。
+     * ⚠️ 双条件判断缺一不可：只看 is_alarm_ringing 会在删 B 事件时误停正在
+     * 响的 A（SharedPreferences 响铃标志是全局单值不区分 alarmId）。
+     */
+    private fun stopRingingIfCurrent(context: Context, eventId: Long) {
+        val prefs = context.getSharedPreferences(
+            "FlutterSharedPreferences", Context.MODE_PRIVATE
+        )
+        val alarmId = eventId.toInt()
+        if (prefs.getBoolean("flutter.is_alarm_ringing", false) &&
+            prefs.getInt("flutter.current_alarm_id", -1) == alarmId
+        ) {
+            println("🔕 [Calendar] 归档/删除的便签正在响铃，先停铃 (alarmId=$alarmId)")
+            AlarmReceiver.stopAlarmCompletely(context, alarmId)
         }
     }
 

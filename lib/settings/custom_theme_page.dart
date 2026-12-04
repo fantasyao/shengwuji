@@ -9,15 +9,6 @@ import '../theme/app_theme_extension.dart';
 import '../theme/custom_theme.dart';
 import 'settings_widgets.dart';
 
-/// 自定义主题编辑页（Pro）
-///
-/// 交互：选主色 → [generateCustomTheme] 实时生成推荐色系（预览卡即时反映）；
-/// 背景色/按钮色/选中背景色三项可各自用选色盘覆盖推荐值（允许反差搭配）。
-/// 所有改动只在本页 State——点「使用此主题」才写 prefs + 切
-/// [AppRoot.themeNotifier]（主 App 与悬浮窗同时生效），pop(true) 让
-/// 主题选择 sheet 关闭；放弃编辑 pop(false) 回到 sheet 继续挑预设。
-///
-/// 更换主色会清空三项微调（推荐色系随主色重新生成，旧微调基于旧主色已无意义）。
 class CustomThemePage extends StatefulWidget {
   const CustomThemePage({super.key});
 
@@ -26,11 +17,10 @@ class CustomThemePage extends StatefulWidget {
 }
 
 class _CustomThemePageState extends State<CustomThemePage> {
-  /// 首次进入的默认主色 = 默认青主色（推荐色系观感与出厂主题衔接）
   static const _fallbackSeedValue = 0xFF009688;
 
   CustomThemeConfig _config = const CustomThemeConfig(seed: _fallbackSeedValue);
-  bool _savedBefore = false; // prefs 里是否已有保存的配置（控制"删除自定义主题"显隐）
+  bool _savedBefore = false;
   bool _loaded = false;
 
   @override
@@ -51,10 +41,7 @@ class _CustomThemePageState extends State<CustomThemePage> {
 
   AppThemeExtension get _ext => generateCustomTheme(_config).extension;
 
-  // ==================== 配置编辑 ====================
-
   void _updateSeed(Color color) {
-    // 换主色 = 推荐色系整体重生成，三项微调一并清空（见类注释）
     setState(() {
       _config = CustomThemeConfig(seed: color.toARGB32());
     });
@@ -80,8 +67,6 @@ class _CustomThemePageState extends State<CustomThemePage> {
     });
   }
 
-  // ==================== 应用 / 删除 ====================
-
   Future<void> _applyTheme() async {
     await CustomThemeConfig.save(_config);
     final prefs = await SharedPreferences.getInstance();
@@ -100,7 +85,6 @@ class _CustomThemePageState extends State<CustomThemePage> {
   Future<void> _deleteCustomTheme() async {
     await CustomThemeConfig.clear();
     final prefs = await SharedPreferences.getInstance();
-    // 删除时若正在使用自定义主题，回退默认青（与启动门禁回退同一出口）
     if (prefs.getString('selected_theme') == kCustomThemeId) {
       await prefs.setString('selected_theme', AppThemes.defaultTheme.id);
       AppRoot.themeNotifier.value = AppThemes.defaultTheme;
@@ -111,8 +95,6 @@ class _CustomThemePageState extends State<CustomThemePage> {
     ).showSnackBar(const SnackBar(content: Text('已删除自定义主题')));
     Navigator.of(context).pop(false);
   }
-
-  // ==================== UI ====================
 
   @override
   Widget build(BuildContext context) {
@@ -220,7 +202,6 @@ class _CustomThemePageState extends State<CustomThemePage> {
             ),
           ),
           const SizedBox(height: 24),
-          // 操作区
           Row(
             children: [
               Expanded(
@@ -292,10 +273,6 @@ class _CustomThemePageState extends State<CustomThemePage> {
     });
   }
 
-  // ==================== 构建小组件 ====================
-
-  /// 预览卡：用生成色槽画一个 mini 界面（背景 + 卡片 + 文字 + 选中态 + 主按钮），
-  /// 所有颜色实时跟随当前配置
   Widget _buildPreviewCard() {
     final e = _ext;
     return Container(
@@ -317,7 +294,6 @@ class _CustomThemePageState extends State<CustomThemePage> {
             ),
           ),
           const SizedBox(height: 12),
-          // 一张内容卡片
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(12),
@@ -341,7 +317,6 @@ class _CustomThemePageState extends State<CustomThemePage> {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    // 选中态 chip（选中背景色 + 主色文字）
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -357,7 +332,6 @@ class _CustomThemePageState extends State<CustomThemePage> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    // 未选中 chip
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -378,7 +352,6 @@ class _CustomThemePageState extends State<CustomThemePage> {
             ),
           ),
           const SizedBox(height: 12),
-          // 主按钮（按钮色 + 主色上文字）
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 10),
@@ -404,7 +377,6 @@ class _CustomThemePageState extends State<CustomThemePage> {
     );
   }
 
-  /// 颜色行：色块 + 名称/说明 + 徽章（推荐/已自定义）+ 恢复推荐小按钮
   Widget _buildColorRow({
     required AppThemeExtension ext,
     required String label,
@@ -489,7 +461,6 @@ class _CustomThemePageState extends State<CustomThemePage> {
     );
   }
 
-  /// 选色盘 BottomSheet（HSV 色轮 + 明度条 + HEX 输入，实时回调）
   void _showColorPicker({
     required String title,
     required Color initial,
@@ -510,8 +481,6 @@ class _CustomThemePageState extends State<CustomThemePage> {
   }
 }
 
-/// 选色盘弹层（独立 StatefulWidget：picker 自持颜色状态，
-/// 拖动/HEX 输入实时回调 [CustomThemePage] 的 State 刷新预览）
 class _ColorPickerSheet extends StatefulWidget {
   const _ColorPickerSheet({
     required this.title,
@@ -563,7 +532,6 @@ class _ColorPickerSheetState extends State<_ColorPickerSheet> {
             ),
             const SizedBox(height: 12),
             ScrollConfiguration(
-              // 色轮外圈拖动会触发页面滚动抢手势（桌面/大屏溢出场景），禁掉
               behavior: ScrollConfiguration.of(
                 context,
               ).copyWith(scrollbars: false),

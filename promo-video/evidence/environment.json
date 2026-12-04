@@ -1,0 +1,74 @@
+{
+  "ready": true,
+  "cached": false,
+  "engine": "browser",
+  "missing": [],
+  "warnings": [],
+  "fingerprint": "8638dbccd392cd3e0667cd26cec154164d8cadfedf83ddb200754268a5e9ab9d",
+  "details": {
+    "schema": 2,
+    "engine": "browser",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "versions": {
+      "python": {
+        "path": "C:\\Users\\11219\\AppData\\Roaming\\uv\\python\\cpython-3.12-windows-x86_64-none\\python.exe",
+        "version": "3.12.12"
+      },
+      "node": {
+        "path": "S:\\Software\\Nodejs\\node.EXE",
+        "version": "v24.12.0"
+      },
+      "npm": {
+        "path": "S:\\Software\\Nodejs\\npm.CMD",
+        "version": "11.6.2"
+      },
+      "ffmpeg": {
+        "path": "S:\\Software\\ffmpeg-6.0-essentials_build\\bin\\ffmpeg.EXE",
+        "version": "ffmpeg version 6.0-essentials_build-www.gyan.dev Copyright (c) 2000-2023 the FFmpeg developers"
+      },
+      "ffprobe": {
+        "path": "S:\\Software\\ffmpeg-6.0-essentials_build\\bin\\ffprobe.EXE",
+        "version": "ffprobe version 6.0-essentials_build-www.gyan.dev Copyright (c) 2007-2023 the FFmpeg developers"
+      }
+    },
+    "packages": {
+      "playwright": {
+        "version": "1.58.1",
+        "path": "S:\\CodeProject\\my_first_app\\promo-video\\node_modules\\playwright\\package.json"
+      },
+      "esbuild": {
+        "version": "0.27.3",
+        "path": "S:\\CodeProject\\my_first_app\\promo-video\\node_modules\\esbuild\\package.json"
+      },
+      "react": {
+        "version": "19.2.3",
+        "path": "S:\\CodeProject\\my_first_app\\promo-video\\node_modules\\react\\package.json"
+      },
+      "react-dom": {
+        "version": "19.2.3",
+        "path": "S:\\CodeProject\\my_first_app\\promo-video\\node_modules\\react-dom\\package.json"
+      },
+      "gsap": {
+        "version": "3.15.0",
+        "path": "S:\\CodeProject\\my_first_app\\promo-video\\node_modules\\gsap\\package.json"
+      },
+      "three": {
+        "version": "0.186.1",
+        "path": "S:\\CodeProject\\my_first_app\\promo-video\\node_modules\\three\\package.json"
+      }
+    },
+    "manifests": {
+      "package.json": "9561a9f8fcda1824400bafde09e8e58a1a56da2c0be4ff7016ce516d5136108e",
+      "package-lock.json": "d3367bbd124d65cb0be0e2dd6fd73ba32d8023e2671477a0cdac452b5b6ba9d2"
+    },
+    "browserEnv": {
+      "PLAYWRIGHT_BROWSERS_PATH": null,
+      "HYPERFRAMES_CHROME_PATH": null
+    }
+  },
+  "browser": {
+    "launched": true,
+    "playwrightVersion": "1.58.1"
+  },
+  "next": "Continue; do not load onboarding."
+}

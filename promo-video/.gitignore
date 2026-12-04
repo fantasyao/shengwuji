@@ -1,0 +1,13 @@
+# 依赖与构建/渲染产物（可再生，不入库）
+node_modules/
+dist/
+.build/
+renders/
+
+# 审片过程中的中间剧照（最终审片图见 evidence/review-final）
+evidence/stills*/
+evidence/render-check.err
+
+# 混音中间轨（score.py + mix_audio.py 可重新生成；只保留混音母带 master.wav）
+assets/music-ducked.wav
+assets/sfx-stem.wav

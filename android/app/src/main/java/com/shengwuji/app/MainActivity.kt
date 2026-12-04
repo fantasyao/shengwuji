@@ -10,6 +10,8 @@ import android.app.ActivityManager
 import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.content.pm.PackageManager
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -50,7 +52,7 @@ class MainActivity: FlutterActivity() {
         // ===== Pro 授权码校验（藏盐哈希短码）=====
         // 由 tools/license/gen_license.py kotlinc 生成（勿手改）；secret 明文仅存本地 secret.txt（gitignore）。
         // ⚠️ 防伪边界：secret 随 APK 分发（掩码存储、仓库开源），防伪强度为逆向门槛——挡普通用户
-        // 乱输码/改布尔，不挡认真逆向；用户拍板接受（¥5 应用）。生成/校验工具见 tools/license/gen_license.py。
+        // 乱输码/改布尔，不挡认真逆向；用户拍板接受（¥5 起的小额付费应用）。生成/校验工具见 tools/license/gen_license.py。
         private const val LICENSE_SECRET_MASK = 0x5A
         private const val LICENSE_SECRET_PART_A = "ODg4Ozlqbj9oaTxrbW9iO2I5az9saW0+bT4+amJoPGpt"
         private const val LICENSE_SECRET_PART_B = "OGJtbD9pbmg8Y2M5PD45aztjbm9sbjxiPGNjPmltPg=="
@@ -65,6 +67,32 @@ class MainActivity: FlutterActivity() {
                 (maskedBytes[i].toInt() xor LICENSE_SECRET_MASK).toByte()
             }
             return String(bytes, Charsets.UTF_8)
+        }
+
+        // 闹钟铃声系统选择器请求码（openAlarmRingtonePicker，2026-11-08）
+        private const val REQUEST_PICK_ALARM_RINGTONE = 47001
+    }
+
+    /// 铃声选择器进行中的通道回执（startActivityForResult 异步，onActivityResult
+    /// 落回；选中 URI 字符串或 null=用户取消/选「默认」）
+    private var pendingRingtonePickerResult: MethodChannel.Result? = null
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PICK_ALARM_RINGTONE) {
+            val pending = pendingRingtonePickerResult
+            pendingRingtonePickerResult = null
+            if (pending == null) return
+            if (resultCode != RESULT_OK) {
+                println("🔕 [MainActivity] 铃声选择器取消")
+                pending.success(null)
+                return
+            }
+            // EXTRA_RINGTONE_PICKED_URI 为 null = 用户在选择器里勾了「默认声音」
+            val picked = data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            val pickedStr = picked?.toString() ?: ""
+            println("🎵 [MainActivity] 铃声选择器回执: $pickedStr")
+            pending.success(pickedStr)
         }
     }
 
@@ -229,14 +257,120 @@ class MainActivity: FlutterActivity() {
                     val success = openAlarmApp(timestamp, message)
                     result.success(success)
                 }
+                // 铃声试听（铃声选择 sheet 预览，STREAM_ALARM 与真实响铃同音量）
+                "previewAlarmTone" -> {
+                    val source = call.argument<String>("source") ?: ""
+                    AlarmTonePreview.start(this, source)
+                    result.success(true)
+                }
+                "stopAlarmTonePreview" -> {
+                    AlarmTonePreview.stop()
+                    result.success(true)
+                }
+                // 自定义铃声的真名（铃声选择 sheet 副标题 + 设置页「当前：」用）。
+                // 系统铃声返回媒体标题，文件返回文件名/元数据标题；URI 已失效
+                // （文件被删）或解析异常返回 null，Dart 侧兜底展示「自定义铃声」
+                "getRingtoneTitle" -> {
+                    val uriStr = call.argument<String>("uri") ?: ""
+                    val title = try {
+                        if (uriStr.isEmpty()) null
+                        else RingtoneManager.getRingtone(this, Uri.parse(uriStr))?.getTitle(this)
+                    } catch (e: Exception) {
+                        println("⚠️ [MainActivity] 取铃声标题失败: ${e.message}")
+                        null
+                    }
+                    println("🎵 [MainActivity] 铃声标题($uriStr) = $title")
+                    result.success(title)
+                }
+                // 闹钟铃声设置：弹系统铃声选择器（悬浮窗无 Activity 够不着，
+                // 入口统一放主 App）。选中值随回执返回 Dart（null=用户取消/选了
+                // 「默认」，Dart 据此写 prefs flutter.alarm_ringtone_uri）
+                "openAlarmRingtonePicker" -> {
+                    val source = AlarmToneSource.selectedSource(this)
+                    val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "选择闹钟铃声")
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                        // 预选中当前值（仅系统铃声 URI 可预选；builtin: 源跳过）
+                        if (source.isNotEmpty() && !source.startsWith(AlarmToneSource.BUILTIN_SCHEME)) {
+                            runCatching {
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(source))
+                            }
+                        }
+                    }
+                    pendingRingtonePickerResult = result
+                    try {
+                        startActivityForResult(intent, REQUEST_PICK_ALARM_RINGTONE)
+                    } catch (e: Exception) {
+                        pendingRingtonePickerResult = null
+                        println("❌ [MainActivity] 拉起铃声选择器失败: ${e.message}")
+                        result.success(null)
+                    }
+                }
+                // Markdown 导出 SAF 扩展（2026-11-09）：读 .obsidian/app.json
+                // （跟随 Obsidian 附件目录设置）+ 往子目录写录音附件。插件
+                // persistent_user_dir_access_android 只有「选目录+写根部文件」，
+                // 执行体在 SafAccessHelper；只在主 App engine 注册，悬浮窗
+                // engine 调不到（悬浮窗笔记等开 App 补漏导出）
+                // ⚠️ 四个 SAF 方法都走 runAsync：ContentResolver 的枚举/读写
+                // 跑在主线程会堵住触摸事件分发（归档后切 tab 卡一秒的根因，
+                // 见 SafAccessHelper.runAsync 注释）。结果由它回主线程回调
+                "safReadText" -> {
+                    val dir = call.argument<String>("dir") ?: ""
+                    val path = call.argument<String>("path") ?: ""
+                    SafAccessHelper.runAsync(result) {
+                        SafAccessHelper.readText(this@MainActivity, dir, path)
+                    }
+                }
+                "safWrite" -> {
+                    val dir = call.argument<String>("dir") ?: ""
+                    val path = call.argument<String>("path") ?: ""
+                    val mime = call.argument<String>("mime") ?: "application/octet-stream"
+                    val data = call.argument<ByteArray>("data") ?: ByteArray(0)
+                    SafAccessHelper.runAsync(result) {
+                        SafAccessHelper.write(this@MainActivity, dir, path, mime, data)
+                    }
+                }
+                // 删 Obsidian 内文件（2026-11-09 退场移入归档夹方案：删原位置
+                // 的 md/wav、取消归档时清夹内副本。Dart 侧 DiaryMarkdownExporter 把关）
+                "safDelete" -> {
+                    val dir = call.argument<String>("dir") ?: ""
+                    val path = call.argument<String>("path") ?: ""
+                    SafAccessHelper.runAsync(result) {
+                        SafAccessHelper.delete(this@MainActivity, dir, path)
+                    }
+                }
+                // 退场移入归档夹（2026-11-09）：搬 wav 读导出位置的原始字节
+                //（本地源文件会被删除流程并发清掉，读导出位置才是无竞态真相源）
+                "safReadBinary" -> {
+                    val dir = call.argument<String>("dir") ?: ""
+                    val path = call.argument<String>("path") ?: ""
+                    SafAccessHelper.runAsync(result) {
+                        SafAccessHelper.readBinary(this@MainActivity, dir, path)
+                    }
+                }
                 "addCalendarEvent" -> {
                     val timestamp = call.argument<Long>("timestamp") ?: 0L
                     val title = call.argument<String>("title") ?: "提醒"
                     val enableAlarm = call.argument<Boolean>("enableAlarm") ?: true
                     // 日历逻辑在 CalendarEventHelper（与无障碍 Service 侧悬浮窗
                     // 闹钟共用，见该文件头注释——两个 FlutterEngine 通道不通）。
-                    // 返回结果码字符串（"ok"/"no_calendar_account"/…），Dart 侧按码出提示
-                    result.success(CalendarEventHelper.addCalendarEvent(this, timestamp, title, enableAlarm))
+                    // 返回 {code, eventId}，Dart 侧按码出提示、eventId 存
+                    // diary.calendar_event_id（v22）供删除/归档联动回收
+                    val (code, eventId) = CalendarEventHelper.addCalendarEvent(this, timestamp, title, enableAlarm)
+                    result.success(mapOf("code" to code, "eventId" to eventId))
+                }
+                // 便签删除联动：删日历事件 + 取消响铃闹钟（CalendarEventHelper，
+                // 与 Service 侧共用；事件已不在时静默返回 false 不报错）
+                "deleteCalendarEvent" -> {
+                    val eventId = (call.argument<Number>("eventId") ?: 0L).toLong()
+                    result.success(CalendarEventHelper.deleteCalendarEvent(this, eventId))
+                }
+                // 便签归档联动：事件保留，取消闹钟 + 删日历提醒 + 标题加 ✅ 前缀
+                "completeCalendarEvent" -> {
+                    val eventId = (call.argument<Number>("eventId") ?: 0L).toLong()
+                    result.success(CalendarEventHelper.completeCalendarEvent(this, eventId))
                 }
                 "isAccessibilityServiceEnabled" -> {
                     val enabled = isAccessibilityServiceEnabled()
@@ -247,8 +381,25 @@ class MainActivity: FlutterActivity() {
                 "getDeviceDiagnostics" -> {
                     result.success(DeviceDiagnostics.collect(this))
                 }
+                // 录音输入「自动」档：距离传感器缓存状态（2026-11-24 用户要求）。
+                // 只读缓存，不现场采样——采样要等回调，会把延迟加在开麦前
+                "getProximityState" -> {
+                    result.success(ProximitySensor.snapshot())
+                }
                 "openAccessibilitySettings" -> {
                     val intent = Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(intent)
+                    result.success(true)
+                }
+                // 音量键调音量被 ROM 静默拦截时的引导跳转（2026-11-13 vivo X200 Pro
+                // 排查）：厂商管控（i管家权限/媒体音量控制等）没有可编程入口，只能
+                // 跳到本 App 的系统详情页，用户在「权限/电池」里找对应开关
+                "openAppDetailsSettings" -> {
+                    val intent = Intent(
+                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", packageName, null)
+                    )
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     startActivity(intent)
                     result.success(true)
@@ -346,6 +497,13 @@ class MainActivity: FlutterActivity() {
                     println("🙈 [MainActivity] setExcludeFromRecents: $enable")
                     result.success(true)
                 }
+                // 调试模式 logcat 全量抓取开关（2026-11-08）：执行体在
+                // DebugLogCapture（本方法只转发）；开关持久化在 Dart 侧 prefs，
+                // 进程冷启由 ShengwujiApplication.resumeIfEnabled 重放
+                "setDebugLogCapture" -> {
+                    val enable = call.argument<Boolean>("enable") ?: false
+                    result.success(DebugLogCapture.setEnabled(this, enable))
+                }
                 // 设置页「立即启动悬浮窗」（2026-10-19）：经无障碍服务同进程静态实例
                 // 转发（ShortcutDispatchActivity 同款链路），服务未运行返回 false
                 "showOverlay" -> {
@@ -355,6 +513,13 @@ class MainActivity: FlutterActivity() {
                     } else {
                         result.success(service.showOverlayFromSettings())
                     }
+                }
+                // 设置页把「调音量方式」切回自动后立即复检（2026-11-14）：经无障碍
+                // 服务同进程静态实例转发；服务未运行返回 false（下次连接自检兜底）
+                "reprobeVolumeAdjust" -> {
+                    val service = VolumeKeyAccessibilityService.instance
+                    service?.reprobeVolumeAdjustCapability()
+                    result.success(service != null)
                 }
                 // 图标按需懒加载（列表接口不带图标，避免一次性传几百张图）
                 "getAppIcon" -> {
@@ -475,11 +640,39 @@ class MainActivity: FlutterActivity() {
 
         val source = getShareSource(intent)
         println("📝 [MainActivity] 接收到分享文本: ${sharedText.take(100)}, source=$source")
+
+        // 静默直接存（2026-11-09 用户需求：分享不再打开主 App 界面）——无障碍服务
+        // 在场时经临时隐藏窗落库并退后台，用户留在来源 App；服务未启用/未连接/
+        // 录音中/建窗失败回退老路径（打开主 App 由 diary_tab 保存）
+        if (trySaveSharedTextSilently(sharedText)) {
+            intent.action = Intent.ACTION_MAIN
+            intent.removeExtra(Intent.EXTRA_TEXT)
+            return
+        }
+
         notifyFlutterSharedText(sharedText, source)
 
         // 防止重建时重复处理
         intent.action = Intent.ACTION_MAIN
         intent.removeExtra(Intent.EXTRA_TEXT)
+    }
+
+    /**
+     * 分享文本交无障碍服务静默落库（saveSharedTextSilently，机制与音量键剪贴板
+     * 笔记的临时隐藏窗同款）。受理成功后立即 moveTaskToBack——MainActivity 只是
+     * 分享动作的载体，不该把主 App 界面推到用户面前；悬浮窗 engine 由无障碍服务
+     * 持有，退后台不影响落库。这里是分享意图触发的全新启动/前台切换，不踩
+     * 「用户主动打开后息屏 moveTaskToBack」的 task 状态坑（见 screenOffReceiver 注释）。
+     */
+    private fun trySaveSharedTextSilently(text: String): Boolean {
+        val service = VolumeKeyAccessibilityService.instance ?: return false
+        if (!service.saveSharedTextSilently(text)) return false
+        try {
+            moveTaskToBack(true)
+        } catch (e: Exception) {
+            println("⚠️ [MainActivity] 分享静默落库后 moveTaskToBack 失败: $e")
+        }
+        return true
     }
 
     private fun getShareSource(intent: Intent?): String? {

@@ -5,12 +5,6 @@ import '../theme/app_theme_extension.dart';
 import 'accessibility_check.dart';
 import 'settings_widgets.dart';
 
-/// 「无障碍保活指南」三级页（音量键快捷操作 → 顶部入口进入）
-///
-/// 背景：音量键手势依赖无障碍服务常驻后台，但国产 ROM（小米/华为/OPPO/vivo
-/// 等）的省电策略会自动杀后台并顺手关闭无障碍服务，用户感知为「音量键长按
-/// 没反应」。本页给出一套逐项自查清单；页面纯说明无状态，唯一的动作是底部
-/// 按钮复用 [openAccessibilitySettings] 直达系统无障碍设置。
 class AccessibilityKeepAlivePage extends StatelessWidget {
   const AccessibilityKeepAlivePage({super.key});
 
@@ -162,8 +156,6 @@ class AccessibilityKeepAlivePage extends StatelessWidget {
     );
   }
 
-  /// 单条自查步骤：序号圆点 + 图标 + 标题 + 说明（纯展示，无跳转——
-  /// 各家 ROM 路径差异大，深链跳不准反而误导，用文字描述让用户对照找）
   Widget _buildStep(
     BuildContext context,
     int index,

@@ -15,7 +15,6 @@ import 'domain_dictionary.dart';
 import 'homophone_dictionary.dart';
 import 'pair_context.dart';
 
-/// 一次自动替换的明细（坐标为替换前原文的区间）
 class AppliedCorrection {
   final String from;
   final String to;
@@ -33,7 +32,6 @@ class AppliedCorrection {
   String toString() => '「$from」→「$to」';
 }
 
-/// 纠错结果：替换后的文本 + 替换明细（空 applied = 未改动）
 class CorrectionResult {
   final String text;
   final List<AppliedCorrection> applied;
@@ -43,7 +41,6 @@ class CorrectionResult {
   bool get changed => applied.isNotEmpty;
 }
 
-/// 纠错依赖集（注入便于测试：测试传内存数据，不碰 rootBundle/DB/prefs）
 class CorrectionDeps {
   final HomophoneDictionary homophones;
   final DomainDictionary domain;
@@ -58,13 +55,6 @@ class CorrectionDeps {
   });
 }
 
-/// 同音词上下文纠错编排器（方案§16 的 correct() 内部流程）。
-///
-/// 核心原则（方案§21）：词库提供候选，不决定答案；上下文决定答案；
-/// 用户历史只提供弱先验；低置信度不修改。
-///
-/// 五条转写链路（日记/录入/搬家模式/悬浮窗速记/语音搜索）在
-/// TextProcessor 热词纠错之后调用 [correct]；编辑学习点调用 [learnFromEdit]。
 class ContextCorrector {
   ContextCorrector._();
 
@@ -78,11 +68,8 @@ class ContextCorrector {
 
   bool get isLoaded => _homophones != null && _domain != null;
 
-  /// 预载词库与统计（幂等；首次调用真正加载）。词库加载失败 → 纠错整体
-  /// 静默停用（correct 永远原样返回），统计失败 → 仅用静态词表
   Future<void> ensureLoaded() {
     if (isLoaded) return Future.value();
-    // 失败时清掉 _loading，下次调用可重试
     return _loading ??= _load().whenComplete(() => _loading = null);
   }
 
@@ -106,9 +93,6 @@ class ContextCorrector {
     await _loadSegmenter();
   }
 
-  /// jieba 分词器（修正对学习取词用）：词典 asset 先拷到数据库目录再初始化——
-  /// dart_jieba 用 dart:io File 读词典，APK 内 asset 不是文件系统路径。
-  /// 任何失败静默保持 wordSegmenter = null，取词回退固定吸收逻辑
   Future<void> _loadSegmenter() async {
     if (CorrectionLearner.wordSegmenter != null) return;
     try {
@@ -116,7 +100,6 @@ class ContextCorrector {
       try {
         baseDir = await getDatabasesPath();
       } catch (_) {
-        // 测试环境无 sqflite 平台通道：落到系统临时目录
         baseDir = Directory.systemTemp.path;
       }
       final dictFile = File('$baseDir/jieba_dict.dgz');
@@ -132,9 +115,6 @@ class ContextCorrector {
     }
   }
 
-  /// 纠错对是否属于同一同音组（提示制修正对的分流守卫）：
-  /// 同音组内的对不进 SnackBar 提示，只由上下文模块处理，
-  /// 防止盲替换表与上下文纠错互相打架。词库未加载时返回 false（照旧提示）
   bool isHomophonePair(CorrectionPair pair) {
     final h = _homophones;
     return h != null &&
@@ -142,9 +122,6 @@ class ContextCorrector {
         h.isSameGroup(pair.error, pair.correct);
   }
 
-  /// 识别文本的上下文纠错入口。只动同音组命中的位置，且必须同时过
-  /// [CorrectionConfig.minScore] 与 [minMargin] 两道阈值；其余文本
-  /// 原样返回（方案§14：无歧义不处理，CPU 消耗可忽略）
   Future<CorrectionResult> correct(String text) async {
     if (text.isEmpty) return CorrectionResult(text, const []);
     try {
@@ -152,9 +129,7 @@ class ContextCorrector {
       if (!(prefs.getBool(CorrectionConfig.enabledPrefKey) ?? true)) {
         return CorrectionResult(text, const []);
       }
-    } catch (_) {
-      // prefs 不可用时按默认开启处理
-    }
+    } catch (_) {}
     await ensureLoaded();
     final h = _homophones;
     final d = _domain;
@@ -168,14 +143,12 @@ class ContextCorrector {
         userFreq: _userFreq,
       ),
     );
-    // 自动纠错的结果绝不回流成训练数据（方案§18：防错误反馈循环）
     if (result.changed) {
       log('[ContextCorrector] 上下文纠错: ${result.applied.join('、')}');
     }
     return result;
   }
 
-  /// 纯函数核心（无 IO，可直测）：逐命中位置评分 → 过阈值才替换
   static CorrectionResult correctWith(String text, CorrectionDeps deps) {
     if (text.isEmpty) return CorrectionResult(text, const []);
     final matches = deps.homophones.findMatches(text);
@@ -185,7 +158,7 @@ class ContextCorrector {
     final applied = <AppliedCorrection>[];
     var cursor = 0;
     for (final m in matches) {
-      if (m.start < cursor) continue; // 重叠保险（findMatches 已去重）
+      if (m.start < cursor) continue;
       final scores = ContextScorer.score(
         text: text,
         matchStart: m.start,
@@ -202,8 +175,7 @@ class ContextCorrector {
       final runnerUp = sorted.length > 1 ? sorted[1].score : 0.0;
       final margin = top.score - runnerUp;
       final original = text.substring(m.start, m.end);
-      final winnerIsOriginal =
-          top.word.toLowerCase() == original.toLowerCase();
+      final winnerIsOriginal = top.word.toLowerCase() == original.toLowerCase();
       if (!winnerIsOriginal &&
           top.score >= CorrectionConfig.minScore &&
           margin >= CorrectionConfig.minMargin) {
@@ -224,18 +196,11 @@ class ContextCorrector {
           ' 依据: ${top.reasons.join(' ')}',
         );
       }
-      // 不过阈值：不写 buffer、不动 cursor——原区间留给后续写入，
-      // 原文原样保留（宁漏勿错，方案§13）
     }
     buffer.write(text.substring(cursor));
     return CorrectionResult(buffer.toString(), applied);
   }
 
-  /// 编辑学习分流入口（方案§11/§18：只学用户明确的修改行为）。
-  /// 三个编辑保存点 + 两处一键修正采纳共用；fire-and-forget，内部自吞异常。
-  /// 同音组对 → 共现统计+词频（并在内存热更新，下一次 correct 立即受益）；
-  /// 普通对 → correction_pairs（照旧），并顺带记语境档案
-  /// （PairContextGate.extract，供提示前语境门控用）
   Future<void> learnFromEdit(String original, String edited) async {
     if (original.isEmpty || edited.isEmpty || original == edited) return;
     try {
@@ -243,7 +208,6 @@ class ContextCorrector {
       final h = _homophones;
       final d = _domain;
       if (h == null || d == null) {
-        // 词库不可用：退回旧行为，全部进修正对表
         final all = CorrectionLearner.extractAll(original, edited);
         final pairs = [...all.primary, ...all.shortCore];
         if (pairs.isNotEmpty) {
@@ -257,9 +221,7 @@ class ContextCorrector {
         edited,
         homophones: h,
         domain: d,
-        extraVocabulary: {
-          for (final ctx in _coStats.values) ...ctx.keys,
-        },
+        extraVocabulary: {for (final ctx in _coStats.values) ...ctx.keys},
       );
       if (outcome.regularPairs.isNotEmpty) {
         await DbHelper().learnCorrectionPairs(outcome.regularPairs);
@@ -286,17 +248,16 @@ class ContextCorrector {
         );
       }
       if (outcome.regularPairs.isNotEmpty) {
-        log('学习修正对 ${outcome.regularPairs.length} 条: '
-            '${outcome.regularPairs.join('、')}');
+        log(
+          '学习修正对 ${outcome.regularPairs.length} 条: '
+          '${outcome.regularPairs.join('、')}',
+        );
       }
     } catch (e) {
       log('[ContextCorrector] 编辑学习失败: $e');
     }
   }
 
-  /// 普通修正对入库时顺带记语境档案（错误片段在识别原文中各出现位置的
-  /// 左右邻接字符）。档案供提示点做语境门控；学不到档案的对（裸片段等）
-  /// 照旧字面提示
   Future<void> _learnPairContexts(
     String original,
     List<CorrectionPair> pairs,

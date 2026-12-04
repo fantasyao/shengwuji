@@ -2,17 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../correction/correction_config.dart'; // 同音词上下文纠错开关 key
+import '../correction/correction_config.dart';
 import '../db_helper.dart';
-import '../hotword/phoneme_corrector.dart'; // 音素热词配置（开关/阈值 prefs key）
+import '../hotword/phoneme_corrector.dart';
 import '../text_processor.dart';
 import '../theme/app_theme_extension.dart';
-import '../widgets/correction_pairs_page.dart'; // 错误-修正学习表管理页
+import '../widgets/correction_pairs_page.dart';
 import 'settings_widgets.dart';
 
-/// 「识别与修正」二级页（zcode: 2026-09 设置页下沉——原主页「动态热词替换」
-/// 与「智能修正学习」两个分组合并，主题同属识别结果纠错；prefs key 与
-/// TextProcessor / ContextCorrector 读取方全部不变）
 class RecognitionCorrectionPage extends StatefulWidget {
   const RecognitionCorrectionPage({
     super.key,
@@ -31,7 +28,6 @@ class RecognitionCorrectionPage extends StatefulWidget {
 class _RecognitionCorrectionPageState extends State<RecognitionCorrectionPage> {
   final TextEditingController _hotwordController = TextEditingController();
   int _correctionPairCount = 0;
-  // 音素热词开关/阈值（initState 一次读入，改动即写回并热更新 processor）
   bool _phonemeEnabled = true;
   double _phonemeThreshold = PhonemeHotwordConfig.defaultThreshold;
 
@@ -72,7 +68,6 @@ class _RecognitionCorrectionPageState extends State<RecognitionCorrectionPage> {
     });
   }
 
-  /// 开关/阈值变化：写 prefs + 热更新 processor（识别链路立即生效）
   Future<void> _updatePhonemeConfig({bool? enabled, double? threshold}) async {
     final prefs = await SharedPreferences.getInstance();
     if (enabled != null) {
@@ -112,8 +107,6 @@ class _RecognitionCorrectionPageState extends State<RecognitionCorrectionPage> {
             padding: EdgeInsets.zero,
             child: Column(
               children: [
-                // 音素热词总开关（发音近似超过阈值才替换，见
-                // docs/architecture/phoneme-hotword.md）
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: buildSettingsSwitchTile(
@@ -129,7 +122,6 @@ class _RecognitionCorrectionPageState extends State<RecognitionCorrectionPage> {
                   ),
                 ),
                 const Divider(height: 1, indent: 16, endIndent: 16),
-                // 替换阈值（数值越低越容易触发替换，越高越保守）
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                   child: Row(
@@ -162,7 +154,6 @@ class _RecognitionCorrectionPageState extends State<RecognitionCorrectionPage> {
                 ),
                 const Divider(height: 1, indent: 16, endIndent: 16),
                 Padding(
-                  // 拟物主题留出卡片内边距，让凹陷输入框不顶到卡片边缘
                   padding: ext.isNeumorphic
                       ? const EdgeInsets.fromLTRB(16, 8, 16, 8)
                       : EdgeInsets.zero,
@@ -172,7 +163,6 @@ class _RecognitionCorrectionPageState extends State<RecognitionCorrectionPage> {
                       controller: _hotwordController,
                       maxLines: 5,
                       decoration: InputDecoration(
-                        // 拟物主题由外层 NeuInset 提供同色凹陷底，填充会盖住内阴影
                         filled: !ext.isNeumorphic,
                         fillColor: ext.cardBackground,
                         hintText: "错词 = 正词 / 目标 | 别名 (每行一个)",
@@ -233,9 +223,6 @@ class _RecognitionCorrectionPageState extends State<RecognitionCorrectionPage> {
               children: [
                 _buildCorrectionEntry(),
                 const Divider(height: 1, indent: 16, endIndent: 16),
-                // 同音词上下文纠错总开关（prefs key 与 ContextCorrector 读的一致）
-                // 卡片是 padding.zero（入口行/底部说明自带水平 16），开关行本身无水平
-                // 内边距（NeuSwitchTile 只有 vertical），须补 16 与卡内其他块对齐
                 FutureBuilder<bool>(
                   future: SharedPreferences.getInstance().then(
                     (prefs) =>
@@ -291,8 +278,6 @@ class _RecognitionCorrectionPageState extends State<RecognitionCorrectionPage> {
     );
   }
 
-  /// 「修正对管理」入口（zcode: 从 settings_tab._buildCorrectionEntry 原样搬入，
-  /// 视觉改用共享 SettingsEntryRow；返回后刷新条数）
   Widget _buildCorrectionEntry() {
     return SettingsEntryRow(
       icon: Icons.auto_fix_high_outlined,
@@ -304,17 +289,15 @@ class _RecognitionCorrectionPageState extends State<RecognitionCorrectionPage> {
         await Navigator.push(
           context,
           MaterialPageRoute(
-            // 传主实例：管理页「加入热词」写盘后同步重建主实例词表立即生效
             builder: (_) => CorrectionPairsPage(processor: widget.processor),
           ),
         );
-        _loadCorrectionPairCount(); // 管理页可能有增删，返回后刷新计数
+        _loadCorrectionPairCount();
       },
     );
   }
 }
 
-/// 热词条数（主页「识别与修正」入口行摘要用）：非空行数，格式「错词 = 正词」每行一条
 int countHotwordLines(String content) {
   return content.split('\n').where((line) => line.trim().isNotEmpty).length;
 }

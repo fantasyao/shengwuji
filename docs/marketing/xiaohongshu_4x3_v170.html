@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>声物记 · 1.7.0 更新详解（4:3）</title>
+<style>
+/* ═══════════ 字体 / 变量（与 app 默认青主题一致） ═══════════ */
+@font-face{
+  font-family:'LXGW';
+  src:url('../../assets/LXGWWenKaiMonoGBScreen.ttf') format('truetype');
+  font-weight:400;font-style:normal;font-display:block;
+}
+:root{
+  --teal:#009688; --teal-dark:#00796B; --teal-deep:#0F3B36; --teal-light:#B2DFDB;
+  --ink:#0F3B36; --body:#456A63; --muted:#84A29C;
+  --card:#ffffff; --scaffold:#F5F5F5; --hint:#9E9E9E; --divider:rgba(0,0,0,.08);
+  --link:#1976D2; --link-bg:#BBDEFB;
+  --urgent:#FF6B6B; --star:#FEA545; --idea:#AE82E4; --task:#2E9F5C; --normal:#6F9AF0;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#0E1918}
+body{
+  padding:30px;display:flex;flex-direction:column;align-items:center;gap:30px;
+  font-family:'LXGW','LXGW WenKai Mono GB Screen','Microsoft YaHei','PingFang SC',sans-serif;
+  -webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;
+}
+body:has(.slide:target){padding:0;display:block;background:#fff}
+body:has(.slide:target) .slide{display:none}
+body:has(.slide:target) .slide:target{display:block}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+.ic{width:22px;height:22px;fill:currentColor;display:block;flex:none}
+
+/* ═══════════ 画布 1080×810 ═══════════ */
+.slide{
+  width:1080px;height:810px;position:relative;overflow:hidden;flex:none;
+  background:
+    radial-gradient(600px 460px at 88% 6%, rgba(0,150,136,.17), transparent 70%),
+    radial-gradient(560px 400px at 2% 100%, rgba(25,118,210,.09), transparent 72%),
+    linear-gradient(150deg,#F7FDFC 0%,#EAF6F3 54%,#DFEEEC 100%);
+}
+.slide::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:radial-gradient(rgba(0,120,110,.05) 1px, transparent 1px);
+  background-size:24px 24px;
+}
+.orb{position:absolute;border-radius:50%;pointer-events:none}
+.o1{width:420px;height:420px;right:-90px;top:-140px;background:radial-gradient(circle,rgba(0,150,136,.22),rgba(0,150,136,0) 68%)}
+.o2{width:360px;height:360px;left:-120px;bottom:-140px;background:radial-gradient(circle,rgba(25,118,210,.16),rgba(25,118,210,0) 70%)}
+.o3{width:240px;height:240px;left:300px;top:-110px;background:radial-gradient(circle,rgba(46,159,92,.13),rgba(46,159,92,0) 70%)}
+
+/* ═══════════ 文案区 ═══════════ */
+.copy{position:absolute;z-index:3}
+.step{
+  display:inline-flex;align-items:center;gap:8px;padding:9px 19px;border-radius:999px;
+  font-size:22px;letter-spacing:.08em;color:var(--teal-dark);
+  background:rgba(0,150,136,.10);border:1px solid rgba(0,150,136,.22);
+}
+.step .ic{width:21px;height:21px}
+h1{
+  font-size:64px;line-height:1.30;color:var(--ink);font-weight:700;letter-spacing:.01em;
+  margin-top:16px;
+}
+.copy.cover h1{font-size:70px;line-height:1.26}
+.lead{font-size:36px;line-height:1.6;color:var(--body);margin-top:16px;letter-spacing:.005em;text-wrap:pretty}
+.small{font-size:25px;line-height:1.6;color:var(--muted);margin-top:16px}
+.brand{position:absolute;left:62px;top:52px;display:flex;align-items:center;gap:12px;z-index:3}
+.brand .logo{
+  width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:#fff;
+  background:linear-gradient(150deg,#12B5A4,#00796B);
+  box-shadow:0 6px 14px rgba(0,121,107,.30),inset 0 1px 0 rgba(255,255,255,.4);
+}
+.brand .logo .ic{width:22px;height:22px}
+.brandname{font-size:25px;color:var(--ink);font-weight:700;letter-spacing:.06em}
+.brandname em{font-style:normal;font-size:14px;font-weight:400;color:var(--muted);margin-left:10px;letter-spacing:.04em}
+.foot{position:absolute;left:64px;bottom:32px;font-size:15px;color:#8FA9A3;letter-spacing:.05em;z-index:3}
+.pageno{position:absolute;right:420px;bottom:30px;font-size:15px;color:#9DB6B0;letter-spacing:.12em;z-index:3}
+
+/* 封面卖点 */
+.feats{list-style:none;margin-top:18px;display:flex;flex-direction:column;gap:10px}
+.feats li{display:flex;align-items:center;gap:14px;font-size:26px;color:#2F5751}
+.feats .fi{
+  width:44px;height:44px;border-radius:13px;display:grid;place-items:center;color:var(--teal-dark);
+  background:rgba(0,150,136,.12);border:1px solid rgba(0,150,136,.16);flex:none;
+}
+.feats .fi .ic{width:23px;height:23px}
+
+/* 强调卡 */
+.notecard{
+  margin-top:16px;padding:17px 20px;border-radius:15px;font-size:25px;line-height:1.6;color:#2F6B62;
+  background:rgba(0,150,136,.09);border:1px solid rgba(0,150,136,.16);
+}
+.notecard b{color:var(--teal-dark)}
+
+/* chips */
+.chips{display:flex;gap:11px;margin-top:16px;flex-wrap:wrap}
+.chips span{
+  font-size:23px;color:#46726B;padding:8px 17px;border-radius:999px;
+  background:rgba(255,255,255,.72);border:1px solid rgba(0,150,136,.18);
+}
+.chips span b{color:var(--teal-dark);font-weight:700}
+
+/* 步骤 */
+.steps{margin-top:18px;display:flex;flex-direction:column;gap:12px}
+.steps .s{display:flex;align-items:center;gap:15px;font-size:27px;color:#33574F}
+.steps .n{
+  width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;
+  font-size:20px;font-weight:700;color:#fff;background:linear-gradient(150deg,#12B5A4,#00897B);
+  box-shadow:0 3px 8px rgba(0,137,123,.32);
+}
+
+/* 体验优化列表（尾页） */
+.optlist{position:absolute;z-index:3;display:flex;flex-direction:column;gap:12px}
+.opt{
+  display:flex;align-items:center;gap:14px;padding:13px 18px;border-radius:16px;
+  background:rgba(255,255,255,.80);border:1px solid rgba(0,150,136,.14);
+  box-shadow:0 8px 20px rgba(8,45,40,.06);font-size:26px;color:#33574F;
+}
+.opt .oi{
+  width:44px;height:44px;border-radius:13px;display:grid;place-items:center;flex:none;
+  background:rgba(0,150,136,.12);color:var(--teal-dark);
+}
+.opt .oi .ic{width:22px;height:22px}
+.opt .tx{flex:1;min-width:0}
+.opt .tx b{display:block;color:var(--ink);font-weight:700;font-size:24px;line-height:1.4}
+.opt .tx small{display:block;font-size:17px;color:#84A29C;margin-top:3px;line-height:1.45}
+
+/* ═══════════ 手机外框 ═══════════ */
+.phone{
+  position:absolute;width:358px;height:753px;padding:10px;border-radius:47px;z-index:4;
+  background:linear-gradient(160deg,#22262b,#0a0c0f 60%);
+  box-shadow:0 34px 64px rgba(8,45,40,.26),inset 0 1px 0 rgba(255,255,255,.22);
+}
+.phone .di{position:absolute;top:17px;left:50%;transform:translateX(-50%);width:88px;height:23px;border-radius:14px;background:#08090b;z-index:20}
+.phone-inner{width:338px;height:733px;border-radius:38px;overflow:hidden;position:relative;background:var(--scaffold)}
+.mock{width:393px;height:852px;transform:scale(.86);transform-origin:top left;position:relative;background:var(--scaffold);overflow:hidden}
+
+/* 状态栏 */
+.statusbar{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 26px;position:relative;z-index:12;color:#171717}
+.sb-time{font-size:13.5px;font-weight:700;letter-spacing:.02em}
+.sb-ic{display:flex;align-items:center;gap:6px}
+.sb-ic svg{display:block}
+.batt{width:23px;height:11.5px;border:1.2px solid rgba(0,0,0,.5);border-radius:3.5px;position:relative;display:inline-block}
+.batt::after{content:"";position:absolute;right:-3.5px;top:3.4px;width:2px;height:4.6px;border-radius:0 1px 1px 0;background:rgba(0,0,0,.42)}
+.batt i{position:absolute;left:1.2px;top:1.2px;bottom:1.2px;width:74%;background:#1c1c1c;border-radius:2px}
+
+/* 随手记页 */
+.halo{position:absolute;border-radius:50%;filter:blur(46px);z-index:0}
+.halo.a{width:210px;height:210px;left:-70px;top:-60px;background:rgba(0,150,136,.42)}
+.halo.b{width:180px;height:180px;right:30px;top:-50px;background:rgba(25,118,210,.24)}
+.diary-top{position:absolute;top:60px;left:20px;right:20px;display:flex;gap:12px;z-index:5}
+.search{
+  flex:1;height:50px;border-radius:24px;display:flex;align-items:center;gap:11px;padding:0 18px;
+  background:rgba(255,255,255,.55);border:1px solid var(--divider);
+  box-shadow:0 2px 8px rgba(0,0,0,.05);font-size:15px;color:var(--hint);
+}
+.search .ic{width:20px;height:20px;color:var(--teal)}
+.chipbtn{
+  width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--teal);
+  background:rgba(0,150,136,.10);flex:none;
+}
+.chipbtn .ic{width:21px;height:21px}
+
+.shade{position:absolute;inset:0;background:rgba(6,26,24,.26);z-index:17}
+
+/* 活跃 / 已归档 顶部分栏 */
+.toptabs{position:absolute;top:118px;left:20px;right:20px;display:flex;gap:9px;z-index:5}
+.toptabs .tab{
+  flex:none;padding:8px 18px;border-radius:999px;font-size:15px;color:#7E9490;
+  background:rgba(255,255,255,.62);border:1px solid var(--divider);
+}
+.toptabs .tab.on{
+  background:rgba(0,150,136,.14);color:#00695C;border-color:rgba(0,150,136,.45);
+  font-weight:700;box-shadow:inset 0 0 0 1px rgba(0,150,136,.10);
+}
+.list{position:absolute;top:120px;left:20px;right:20px;bottom:0;z-index:1;overflow:hidden}
+.list.top2{top:172px}
+
+.dcard{
+  position:relative;background:rgba(255,255,255,.74);border:1px solid var(--divider);border-radius:16px;
+  padding:12px 16px 8px;margin-bottom:12px;box-shadow:0 4px 10px rgba(0,0,0,.05);
+}
+.dcard.arch{background:rgba(176,190,197,.38)}
+.meta{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--hint);line-height:1.5}
+.meta .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.meta .dur{margin-left:20px}
+.dtext{font-size:16px;line-height:1.5;color:rgba(0,0,0,.87);margin-top:4px}
+.dtext.strike{text-decoration:line-through;color:rgba(0,0,0,.42);text-decoration-color:rgba(0,0,0,.30)}
+.dfoot{display:flex;align-items:center;gap:6px;height:40px;margin-top:5px}
+.spacer{flex:1}
+.icb{width:40px;height:40px;display:grid;place-items:center;color:var(--teal);flex:none}
+.icb .ic{width:18px;height:18px}
+.icb.ai{color:#4CAF50}
+.icb.lk{color:#9E9E9E}
+.playbar{flex:1;display:flex;align-items:center;gap:9px;color:var(--teal)}
+.pbtn{width:26px;height:26px;border-radius:50%;background:rgba(0,150,136,.13);display:grid;place-items:center;flex:none}
+.pbtn .ic{width:13px;height:13px}
+.track{flex:1;height:3px;border-radius:2px;background:rgba(0,150,136,.16);position:relative}
+.track i{position:absolute;left:0;top:0;bottom:0;width:34%;border-radius:2px;background:var(--teal)}
+
+/* 底部导航 + FAB */
+.nav{
+  position:absolute;left:0;right:0;bottom:0;height:78px;background:#fff;display:flex;
+  padding-top:9px;box-shadow:0 -1px 10px rgba(0,0,0,.05);z-index:10;
+}
+.nav .it{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:#9E9E9E}
+.nav .it.on{color:var(--teal)}
+.nav .it .ic{width:23px;height:23px}
+.fab{
+  position:absolute;left:50%;bottom:88px;transform:translateX(-50%);width:80px;height:80px;border-radius:50%;
+  display:grid;place-items:center;color:#fff;z-index:14;
+  background:linear-gradient(158deg,#00B9A6 0%,#00917F 58%,#00796B 100%);
+  box-shadow:0 12px 26px rgba(0,137,123,.42),inset 0 2px 5px rgba(255,255,255,.38),inset 0 -3px 8px rgba(0,70,60,.22);
+}
+.fab .ic{width:40px;height:40px}
+.fab::before{content:"";position:absolute;inset:-7px;border-radius:50%;background:rgba(0,150,136,.10)}
+
+/* 悬浮窗把手（封面） */
+.handle{
+  position:absolute;right:0;top:50%;transform:translateY(-50%);width:26px;height:88px;z-index:16;
+  border-radius:13px 0 0 13px;overflow:hidden;border:1px solid rgba(255,255,255,.9);border-right:none;
+  box-shadow:-5px 5px 16px rgba(0,0,0,.20);background:#fff;
+  display:flex;flex-direction:column;
+}
+.handle .top{height:44px;display:grid;place-items:center;color:var(--teal)}
+.handle .top .ic{width:13px;height:13px}
+.handle .bot{
+  height:44px;background:linear-gradient(180deg,#00A392,#00897B);color:#fff;
+  writing-mode:vertical-rl;display:flex;align-items:center;justify-content:center;
+  font-size:9px;letter-spacing:2px;
+}
+
+/* ═══════════ 悬浮窗面板 ═══════════ */
+.fw{position:absolute;top:44px;right:12px;width:283px;z-index:18;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.fw.wide{width:333px;right:20px}
+.fw .toolbar{
+  display:flex;align-items:center;padding:2px 3px;border-radius:24px;
+  background:rgba(0,0,0,.72);box-shadow:0 5px 12px rgba(0,0,0,.22);
+}
+.fw .toolbar .tb{width:37px;height:37px;display:grid;place-items:center;color:#fff;position:relative}
+.fw .toolbar .tb .ic{width:19px;height:19px}
+.fw .toolbar .tb.hot::after{
+  content:"";position:absolute;inset:2px;border-radius:50%;
+  border:2px solid rgba(0,229,208,.95);box-shadow:0 0 0 5px rgba(0,229,208,.18);
+}
+.ocard{
+  width:100%;border-radius:22px;padding:13px 16px 6px;color:#fff;position:relative;
+  box-shadow:0 10px 22px rgba(20,30,60,.26),inset 0 1px 0 rgba(255,255,255,.25);
+}
+.ocard.collapsed{padding:12px 16px;display:flex;align-items:center;gap:10px;width:auto;max-width:100%;border-radius:24px}
+.ocard .row{display:flex;align-items:center;gap:9px;font-size:11.5px;color:rgba(255,255,255,.85)}
+.ocard .row .dot{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.9)}
+.ocard .row .sp{flex:1}
+.ocard .row .ic{width:15px;height:15px;color:rgba(255,255,255,.92)}
+.ocard .txt{font-size:15px;line-height:1.6;margin-top:6px;color:#fff}
+.ocard .act{display:flex;align-items:center;gap:2px;height:40px;margin-top:4px;justify-content:flex-end}
+.ocard .act .ab{width:34px;height:34px;display:grid;place-items:center;color:#fff;position:relative;border-radius:9px}
+.ocard .act .ab .ic{width:17px;height:17px}
+.ocard .one{font-size:14px;line-height:1.45;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ocard .ct{font-size:10.5px;color:rgba(255,255,255,.78);flex:none;margin-left:auto}
+.ocard .arr{width:24px;height:24px;display:grid;place-items:center;color:rgba(255,255,255,.88);flex:none;position:relative}
+.ocard .arr .ic{width:15px;height:15px}
+.ocard .tagdot{width:13px;height:13px;border-radius:50%;flex:none;opacity:.85;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.55)}
+
+/* 置顶红尖角封盖（收起胶囊右端） */
+.redcap{
+  position:absolute;right:-1.5px;top:-1.5px;bottom:-1.5px;width:27px;z-index:3;
+  background:#E57373;border:1.5px solid #fff;border-radius:0 999px 999px 0;
+  display:grid;place-items:center;color:#fff;
+}
+.redcap .ic{width:15px;height:15px}
+
+/* 待办数字角标 */
+.todo{
+  flex:none;margin-left:2px;padding:2px 8px;border-radius:999px;
+  border:1.4px solid rgba(255,255,255,.72);font-size:12px;font-weight:700;color:#fff;line-height:1.2;
+}
+
+/* 清单勾选行（展开卡内） */
+.chk{display:flex;align-items:center;gap:10px;padding:5px 0;font-size:15px;line-height:1.45;color:#fff}
+.chk .cbox{
+  width:20px;height:20px;border-radius:6px;border:1.6px solid rgba(255,255,255,.82);
+  flex:none;display:grid;place-items:center;color:#fff;
+}
+.chk .cbox .ic{width:13px;height:13px}
+.chk .cbox.on{background:rgba(255,255,255,.30)}
+.chk .done{text-decoration:line-through;opacity:.78;text-decoration-color:rgba(255,255,255,.7)}
+.addrow{
+  margin-top:8px;padding:8px 12px;border:1.5px dashed rgba(255,255,255,.55);border-radius:11px;
+  font-size:13px;color:rgba(255,255,255,.88);display:flex;align-items:center;gap:8px;
+}
+.addrow .ic{width:14px;height:14px}
+
+/* 录音声纹 */
+.recwave{display:flex;align-items:center;gap:3px;height:30px;margin-top:9px;overflow:hidden}
+.recwave i{width:3.5px;border-radius:2px;background:rgba(255,255,255,.92);flex:none}
+
+/* 长按光圈 */
+.ripple{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:52px;height:52px;border-radius:50%;border:2px solid rgba(0,229,208,.95);pointer-events:none}
+.ripple::after{content:"";position:absolute;inset:-9px;border-radius:50%;border:2px solid rgba(0,229,208,.35)}
+.tapdot{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;background:rgba(0,229,208,.30);border:1px solid rgba(255,255,255,.7)}
+
+/* 标注气泡 */
+.callout{
+  position:absolute;z-index:22;display:flex;align-items:center;gap:9px;
+  background:#0E3B36;color:#fff;border-radius:999px;padding:10px 19px;font-size:18px;
+  box-shadow:0 10px 24px rgba(10,50,45,.28);white-space:nowrap;
+}
+.callout .ic{width:17px;height:17px;color:#7FE6D8}
+.callout::after{
+  content:"";position:absolute;left:-6px;top:50%;transform:translateY(-50%) rotate(45deg);
+  width:12px;height:12px;background:#0E3B36;border-radius:2px;
+}
+.callout.right::after{left:auto;right:-6px}
+.callout.plain::after{display:none}
+
+/* 分享图成品（场记板模板示意，取色自 share_image_card.dart） */
+.sharecard{
+  position:absolute;z-index:9;background:#F4F1EC;overflow:hidden;
+  border-radius:4px;box-shadow:0 26px 52px rgba(9,50,45,.30);transform:rotate(-2deg);
+}
+.sl-band{display:flex;align-items:center;background:#1D242B;padding:11px 16px}
+.sl-cell{flex:1;min-width:0}
+.sl-cell small{display:block;font-size:10px;color:#7E8B96;letter-spacing:2px}
+.sl-cell b{display:block;font-size:14px;font-weight:600;color:#fff;margin-top:3px;white-space:nowrap}
+.sl-div{width:1px;align-self:stretch;background:rgba(255,255,255,.22);margin:0 12px}
+.sl-hatch{height:12px;background:repeating-linear-gradient(55deg,#1D242B 0 4px,transparent 4px 15px)}
+.sl-body{padding:16px 22px 8px;font-size:17px;line-height:1.6;color:#2A2A2A;font-weight:700}
+.sl-chk{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:12.5px;color:#3E4A45;font-weight:400}
+.sl-chk .cbox{
+  width:15px;height:15px;border-radius:3px;border:1.4px solid #8B857C;flex:none;
+  display:grid;place-items:center;color:#C8842E;
+}
+.sl-chk .cbox .ic{width:10px;height:10px}
+.sl-chk.done span{text-decoration:line-through;color:#8B857C}
+.sl-foot{display:flex;align-items:baseline;padding:0 22px 10px;font-size:11px;color:#8B857C;letter-spacing:1px}
+.sl-foot .sp{flex:1}
+.sl-foot .wm{color:#B5AEA2;letter-spacing:4px}
+.sl-bar{height:5px;background:#C8842E}
+
+/* 设置页（在线识别） */
+.setpage{position:absolute;inset:0;background:var(--scaffold)}
+.appbar{height:96px;display:flex;align-items:flex-end;padding:0 12px 12px;justify-content:center;position:relative;color:#1B1B1B;font-size:17px;font-weight:700}
+.appbar .back{position:absolute;left:10px;bottom:8px;width:40px;height:40px;display:grid;place-items:center;color:#3A3A3A}
+.appbar .back .ic{width:22px;height:22px;transform:rotate(180deg)}
+.sbody{padding:4px 20px}
+.scard{background:#fff;border-radius:15px;padding:15px 16px;box-shadow:0 4px 10px rgba(0,0,0,.03)}
+.scard .h{display:flex;align-items:center;gap:6px;color:var(--teal);font-size:13px;font-weight:600}
+.scard .h .ic{width:16px;height:16px}
+.scard .p{font-size:12px;line-height:1.7;color:#9E9E9E;margin-top:7px}
+.sect{font-size:14px;color:rgba(0,0,0,.54);font-weight:700;margin:16px 4px 8px}
+.srow{display:flex;align-items:center;gap:14px;padding:12px 16px}
+.srow .ci{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;flex:none}
+.srow .ci .ic{width:20px;height:20px}
+.srow .nm{flex:1;font-size:15px;color:rgba(0,0,0,.87)}
+.srow .nm small{display:block;font-size:11.5px;color:rgba(0,0,0,.54);margin-top:2px}
+.srow .cv{color:#9E9E9E}
+.srow .cv .ic{width:20px;height:20px}
+.sdiv{height:1px;background:rgba(0,0,0,.06);margin:0}
+.tgl{width:46px;height:27px;border-radius:14px;background:linear-gradient(150deg,#12B5A4,#00897B);position:relative;flex:none}
+.tgl::after{content:"";position:absolute;right:2.5px;top:2.5px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════ SVG sprite ═══════════════ -->
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 4h5v8l-2.5-1.5L6 12V4z"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></symbol>
+  <symbol id="i-add" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><path d="M19 2h-4.18C14.4.84 13.3 0 12 0c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 18H5V4h2v3h10V4h2v16z"/></symbol>
+  <symbol id="i-unfold-more" viewBox="0 0 24 24"><path d="M12 5.83L15.17 9l1.41-1.41L12 3 7.41 7.59 8.83 9 12 5.83zm0 12.34L8.83 15l-1.41 1.41L12 21l4.59-4.59L15.17 15 12 18.17z"/></symbol>
+  <symbol id="i-unfold-less" viewBox="0 0 24 24"><path d="M7.41 18.59L8.83 20 12 16.83 15.17 20l1.41-1.41L12 14l-4.59 4.59zm9.18-13.18L15.17 4 12 7.17 8.83 4 7.41 5.41 12 10l4.59-4.59z"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></symbol>
+  <symbol id="i-alarm" viewBox="0 0 24 24"><path d="M22 5.72l-4.6-3.86-1.29 1.53 4.6 3.86L22 5.72zM7.88 3.39L6.6 1.86 2 5.71l1.29 1.53 4.59-3.85zM12.5 8H11v6l4.75 2.85.75-1.23-4-2.37V8zM12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9c4.97 0 9-4.03 9-9s-4.03-9-9-9zm0 16c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></symbol>
+  <symbol id="i-delete" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM8 9h8v10H8V9zm7.5-5l-1-1h-5l-1 1H5v2h14V4h-3.5z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></symbol>
+  <symbol id="i-check-c" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/></symbol>
+  <symbol id="i-task" viewBox="0 0 24 24"><path d="M22 5.18L10.59 16.6l-4.24-4.24 1.41-1.41 2.83 2.83 10-10L22 5.18zm-2.21 5.04c.13.57.21 1.17.21 1.78 0 4.42-3.58 8-8 8s-8-3.58-8-8 3.58-8 8-8c1.58 0 3.04.46 4.28 1.25l1.44-1.44C16.1 2.67 14.13 2 12 2 6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10c0-1.19-.22-2.33-.6-3.39l-1.61 1.61z"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95c-.32-1.25-.78-2.45-1.38-3.56 1.84.63 3.37 1.91 4.33 3.56zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2 0 .68.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56-1.84-.63-3.37-1.9-4.33-3.56zm2.95-8H5.08c.96-1.66 2.49-2.93 4.33-3.56C8.81 5.55 8.35 6.75 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2 0-.68.07-1.35.16-2h4.68c.09.65.16 1.32.16 2 0 .68-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95c-.96 1.65-2.49 2.93-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2 0-.68-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M7 18h2V6H7v12zm4 4h2V2h-2v20zm-8-8h2v-4H3v4zm12 4h2V6h-2v12zm4-8v4h2v-4h-2z"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><path d="M20 2H4c-1 0-2 .9-2 2v3.01c0 .72.43 1.34 1 1.69V20c0 1.1 1.1 2 2 2h14c.9 0 2-.9 2-2V8.7c.57-.35 1-.97 1-1.69V4c0-1.1-1-2-2-2zm-5 12H9v-2h6v2zm5-7H4V4h16v3z"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4.25 5.61C6.27 8.2 10 13 10 13v6c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-6s3.72-4.8 5.74-7.39c.51-.66.04-1.61-.79-1.61H5.04c-.83 0-1.3.95-.79 1.61z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><path d="M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></symbol>
+</svg>
+
+<!-- ═══════════════ 01 封面 ═══════════════ -->
+<section class="slide" id="s1">
+  <div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
+
+  <div class="brand">
+    <div class="logo"><svg class="ic"><use href="#i-mic"/></svg></div>
+    <div class="brandname">声物记<em>离线语音随手记</em></div>
+  </div>
+
+  <div class="copy cover" style="left:64px;top:96px;width:520px">
+    <span class="step"><svg class="ic"><use href="#i-bolt"/></svg>V1.7.0 · 更新详解</span>
+    <h1>这版更新，<br>六件新事</h1>
+    <p class="lead">悬浮窗更能干，笔记能带出去</p>
+    <ul class="feats">
+      <li><span class="fi"><svg class="ic"><use href="#i-globe"/></svg></span>在线语音识别：需自行获取 Key</li>
+      <li><span class="fi"><svg class="ic"><use href="#i-image"/></svg></span>笔记分享图：长按 AI 按钮出图</li>
+      <li><span class="fi"><svg class="ic"><use href="#i-pin"/></svg></span>胶囊长按置顶：红尖角一眼认出</li>
+      <li><span class="fi"><svg class="ic"><use href="#i-check-c"/></svg></span>手动待办清单：末尾数字提示</li>
+      <li><span class="fi"><svg class="ic"><use href="#i-wave"/></svg></span>录音声纹动画：一开录就跳动</li>
+      <li><span class="fi"><svg class="ic"><use href="#i-archive"/></svg></span>归档升级：活跃 / 已归档双标签</li>
+    </ul>
+  </div>
+
+  <div class="foot">声物记 · 一个开口就能用的随手记</div>
+
+  <div class="phone" style="right:62px;top:30px">
+    <div class="di"></div>
+    <div class="phone-inner">
+      <div class="mock">
+        <div class="statusbar">
+          <span class="sb-time">9:41</span>
+          <span class="sb-ic">
+            <svg width="17" height="11" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.4" width="3" height="6.6" rx="1"/><rect x="10" y="2.8" width="3" height="9.2" rx="1"/><rect x="15" y="0.4" width="3" height="11.6" rx="1"/></svg>
+            <svg width="16" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4l2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/></svg>
+            <span class="batt"><i></i></span>
+          </span>
+        </div>
+        <div class="halo a"></div><div class="halo b"></div>
+
+        <div class="diary-top">
+          <div class="search"><svg class="ic"><use href="#i-search"/></svg><span>搜索回忆...</span></div>
+          <div class="chipbtn"><svg class="ic"><use href="#i-filter"/></svg></div>
+          <div class="chipbtn"><svg class="ic"><use href="#i-download"/></svg></div>
+        </div>
+
+        <div class="toptabs">
+          <span class="tab on">活跃</span>
+          <span class="tab">已归档 · 3</span>
+        </div>
+
+        <div class="list top2">
+          <div class="dcard">
+            <div class="meta"><span>2026-11-28 09:41</span><span class="dur">0:06</span></div>
+            <div class="dtext">明天上午 10 点，和设计师在会议室过一遍新版首页</div>
+            <div class="dfoot">
+              <div class="playbar"><span class="pbtn"><svg class="ic"><use href="#i-play"/></svg></span><span class="track"><i></i></span></div>
+              <span class="icb ai"><svg class="ic"><use href="#i-chat"/></svg></span>
+            </div>
+          </div>
+          <div class="dcard">
+            <div class="meta"><span class="dot" style="background:#FEA545"></span><span>2026-11-28 08:15</span><span class="dur">0:04</span></div>
+            <div class="dtext">钥匙放在玄关第二个抽屉里，别忘带门禁卡</div>
+            <div class="dfoot">
+              <div class="playbar"><span class="pbtn"><svg class="ic"><use href="#i-play"/></svg></span><span class="track"><i style="width:62%"></i></span></div>
+              <span class="icb ai"><svg class="ic"><use href="#i-chat"/></svg></span>
+            </div>
+          </div>
+          <div class="dcard">
+            <div class="meta"><span class="dot" style="background:#2E9F5C"></span><span>2026-11-27 20:40</span></div>
+            <div class="dtext">周末采购：☑ 相机电池 ☐ 充电宝 ☐ 导出上个月的照片</div>
+          </div>
+          <div class="dcard">
+            <div class="meta"><span class="dot" style="background:#AE82E4"></span><span>2026-11-27 18:20</span></div>
+            <div class="dtext">想给阳台加一盏暖光落地灯，别超过 3000K</div>
+          </div>
+        </div>
+
+        <div class="nav">
+          <div class="it"><svg class="ic"><use href="#i-mic"/></svg><span>存物品</span></div>
+          <div class="it"><svg class="ic"><use href="#i-search"/></svg><span>查物品</span></div>
+          <div class="it on"><svg class="ic"><use href="#i-book"/></svg><span>随手记</span></div>
+          <div class="it"><svg class="ic"><use href="#i-settings"/></svg><span>设置</span></div>
+        </div>
+        <div class="fab"><svg class="ic"><use href="#i-mic"/></svg></div>
+
+        <div class="handle">
+          <span class="top"><svg class="ic"><use href="#i-bolt"/></svg></span>
+          <span class="bot">闪记</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ 02 在线识别 ═══════════════ -->
+<section class="slide" id="s2">
+  <div class="orb o1"></div><div class="orb o2"></div>
+
+  <div class="copy" style="left:64px;top:70px;width:510px">
+    <span class="step"><svg class="ic"><use href="#i-globe"/></svg>01 · 在线识别</span>
+    <h1>离线之外<br>再添在线一条路</h1>
+    <p class="lead">离线识别照旧；设置里填腾讯云 API Key，短录音、长录音自动分开走，一边失败另一边顶上。</p>
+    <div class="notecard">
+      悬浮窗录音同样支持；设置页能看<b>本月用量</b>（次数 + 时长），还有「怎么拿 Key」的引导。
+    </div>
+    <div class="chips">
+      <span><b>可选开启</b></span>
+      <span>开启后录音会上传服务商</span>
+    </div>
+  </div>
+
+  <!-- 手机：设置页 -->
+  <div class="phone" style="right:56px;top:30px">
+    <div class="di"></div>
+    <div class="phone-inner">
+      <div class="mock">
+        <div class="setpage">
+          <div class="statusbar">
+            <span class="sb-time">9:41</span>
+            <span class="sb-ic">
+              <svg width="17" height="11" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.4" width="3" height="6.6" rx="1"/><rect x="10" y="2.8" width="3" height="9.2" rx="1"/><rect x="15" y="0.4" width="3" height="11.6" rx="1"/></svg>
+              <svg width="16" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4l2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/></svg>
+              <span class="batt"><i></i></span>
+            </span>
+          </div>
+
+          <div class="appbar"><span class="back"><svg class="ic"><use href="#i-chevron"/></svg></span>语音识别</div>
+
+          <div class="sbody">
+            <div class="scard" style="padding:0">
+              <div class="srow">
+                <span class="ci" style="background:#009688"><svg class="ic"><use href="#i-globe"/></svg></span>
+                <span class="nm">在线识别<small>离线识别仍在本机完成，不联网也能用</small></span>
+                <span class="tgl"></span>
+              </div>
+              <div class="sdiv"></div>
+              <div class="srow">
+                <span class="ci" style="background:#1976D2"><svg class="ic"><use href="#i-cloud"/></svg></span>
+                <span class="nm">服务商<small>腾讯云 · 短长录音自动分流</small></span>
+                <span class="cv"><svg class="ic"><use href="#i-chevron"/></svg></span>
+              </div>
+              <div class="sdiv"></div>
+              <div class="srow">
+                <span class="ci" style="background:#5B5BC9"><svg class="ic"><use href="#i-key"/></svg></span>
+                <span class="nm">API Key<small>已配置 •••••••• （设置里有「怎么拿 Key」引导）</small></span>
+                <span class="cv"><svg class="ic"><use href="#i-chevron"/></svg></span>
+              </div>
+            </div>
+
+            <div class="sect">本月用量</div>
+            <div class="scard" style="padding:0">
+              <div class="srow">
+                <span class="ci" style="background:#2E9F5C"><svg class="ic"><use href="#i-wave"/></svg></span>
+                <span class="nm">识别次数<small>本月在线识别共 23 次</small></span>
+                <span class="cv" style="color:#00695C;font-weight:700">23 次</span>
+              </div>
+              <div class="sdiv"></div>
+              <div class="srow">
+                <span class="ci" style="background:#FEA545"><svg class="ic"><use href="#i-alarm"/></svg></span>
+                <span class="nm">识别时长<small>按录音累计</small></span>
+                <span class="cv" style="color:#00695C;font-weight:700">18 分钟</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">声物记 · 在线识别为可选项，默认关闭</div>
+  <div class="pageno">02 / 08</div>
+</section>
+
+<!-- ═══════════════ 03 笔记生成分享图 ═══════════════ -->
+<section class="slide" id="s3">
+  <div class="orb o1"></div><div class="orb o2"></div>
+
+  <div class="copy" style="left:64px;top:70px;width:510px">
+    <span class="step"><svg class="ic"><use href="#i-image"/></svg>02 · 笔记生成分享图</span>
+    <h1>长按 AI 按钮<br>笔记变成一张图</h1>
+    <p class="lead">长按随手记卡片上的 AI 按钮，笔记排成适合发朋友圈、小红书的图片，附件图一起排进去。</p>
+    <div class="steps">
+      <div class="s"><span class="n">1</span>长按卡片右下的 AI 按钮</div>
+      <div class="s"><span class="n">2</span>预览页挑模板，可换 3 款</div>
+      <div class="s"><span class="n">3</span>保存进相册，或直接分享；待办显示打勾样式</div>
+    </div>
+    <div class="chips">
+      <span><b>3 款模板</b></span>
+      <span>白纸黑字 · 场记板 · 时段色卡</span>
+    </div>
+  </div>
+
+  <!-- 成品示意（场记板模板） -->
+  <div class="sharecard" style="right:30px;top:528px;width:318px">
+    <div class="sl-band">
+      <div class="sl-cell"><small>DATE</small><b>2026.11.27</b></div>
+      <i class="sl-div"></i>
+      <div class="sl-cell"><small>TAKE</small><b>12</b></div>
+      <i class="sl-div"></i>
+      <div class="sl-cell"><small>DAY</small><b>THU</b></div>
+      <i class="sl-div"></i>
+      <div class="sl-cell"><small>CLOCK</small><b>20:40</b></div>
+    </div>
+    <div class="sl-hatch"></div>
+    <div class="sl-body">
+      周末把相机装备整一遍，别到现场抓瞎
+      <div class="sl-chk done"><span class="cbox"><svg class="ic"><use href="#i-check"/></svg></span><span>相机电池全部充满</span></div>
+      <div class="sl-chk"><span class="cbox"></span><span>充电宝带上</span></div>
+      <div class="sl-chk"><span class="cbox"></span><span>导出上个月的照片</span></div>
+    </div>
+    <div class="sl-foot">第 12 条 · 共 86 条<span class="sp"></span><span class="wm">声物记</span></div>
+    <div class="sl-bar"></div>
+  </div>
+
+  <!-- 虚线箭头：AI 按钮 → 分享图 -->
+  <svg style="position:absolute;inset:0;width:100%;height:100%;z-index:23;pointer-events:none" viewBox="0 0 1080 810" aria-hidden="true">
+    <defs>
+      <marker id="ars" viewBox="0 0 12 12" refX="9.6" refY="6" markerWidth="4.6" markerHeight="4.6" orient="auto">
+        <path d="M2 1.2 L10.6 6 L2 10.8 Z" fill="#009688"/>
+      </marker>
+    </defs>
+    <path d="M958 286 C 1002 380, 975 458, 902 520" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="7" stroke-linecap="round"/>
+    <path d="M958 286 C 1002 380, 975 458, 902 520" fill="none" stroke="#009688" stroke-width="2.6"
+          stroke-dasharray="7 6" stroke-linecap="round" marker-end="url(#ars)"/>
+  </svg>
+
+  <!-- 手机：随手记页，长按 AI 按钮 -->
+  <div class="phone" style="right:56px;top:30px">
+    <div class="di"></div>
+    <div class="phone-inner">
+      <div class="mock">
+        <div class="statusbar">
+          <span class="sb-time">9:41</span>
+          <span class="sb-ic">
+            <svg width="17" height="11" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.4" width="3" height="6.6" rx="1"/><rect x="10" y="2.8" width="3" height="9.2" rx="1"/><rect x="15" y="0.4" width="3" height="11.6" rx="1"/></svg>
+            <svg width="16" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4l2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/></svg>
+            <span class="batt"><i></i></span>
+          </span>
+        </div>
+        <div class="halo a"></div><div class="halo b"></div>
+
+        <div class="diary-top">
+          <div class="search"><svg class="ic"><use href="#i-search"/></svg><span>搜索回忆...</span></div>
+          <div class="chipbtn"><svg class="ic"><use href="#i-filter"/></svg></div>
+          <div class="chipbtn"><svg class="ic"><use href="#i-download"/></svg></div>
+        </div>
+
+        <div class="toptabs">
+          <span class="tab on">活跃</span>
+          <span class="tab">已归档 · 3</span>
+        </div>
+
+        <div class="list top2">
+          <div class="dcard" style="box-shadow:0 4px 10px rgba(0,0,0,.05),inset 0 0 0 2px rgba(76,175,80,.55)">
+            <div class="meta"><span class="dot" style="background:#2E9F5C"></span><span>2026-11-27 20:40</span></div>
+            <div class="dtext">周末把相机装备整一遍：☑ 相机电池 ☐ 充电宝 ☐ 导出照片</div>
+            <div class="dfoot">
+              <span class="spacer"></span>
+              <span class="icb ai" style="position:relative">
+                <span class="ripple"></span>
+                <span class="tapdot"></span>
+                <svg class="ic" style="position:relative;z-index:2"><use href="#i-chat"/></svg>
+              </span>
+            </div>
+          </div>
+          <div class="dcard">
+            <div class="meta"><span>2026-11-27 09:41</span><span class="dur">0:06</span></div>
+            <div class="dtext">明天上午 10 点，和设计师过一遍新版首页</div>
+            <div class="dfoot"><div class="playbar"><span class="pbtn"><svg class="ic"><use href="#i-play"/></svg></span><span class="track"><i></i></span></div><span class="icb ai"><svg class="ic"><use href="#i-chat"/></svg></span></div>
+          </div>
+          <div class="dcard">
+            <div class="meta"><span class="dot" style="background:#AE82E4"></span><span>2026-11-26 22:03</span>
+            </div>
+            <div class="dtext">想给阳台加一盏暖光落地灯，别超过 3000K</div>
+          </div>
+        </div>
+
+        <div class="nav">
+          <div class="it"><svg class="ic"><use href="#i-mic"/></svg><span>存物品</span></div>
+          <div class="it"><svg class="ic"><use href="#i-search"/></svg><span>查物品</span></div>
+          <div class="it on"><svg class="ic"><use href="#i-book"/></svg><span>随手记</span></div>
+          <div class="it"><svg class="ic"><use href="#i-settings"/></svg><span>设置</span></div>
+        </div>
+        <div class="fab"><svg class="ic"><use href="#i-mic"/></svg></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">声物记 · 悬浮窗里长按 AI 按钮同效</div>
+  <div class="pageno">03 / 08</div>
+</section>
+
+<!-- ═══════════════ 04 胶囊长按置顶 ═══════════════ -->
+<section class="slide" id="s4">
+  <div class="orb o1"></div><div class="orb o2"></div>
+
+  <div class="copy" style="left:64px;top:70px;width:500px">
+    <span class="step"><svg class="ic"><use href="#i-pin"/></svg>03 · 悬浮窗置顶</span>
+    <h1>长按箭头<br>把这条钉在最上</h1>
+    <p class="lead">展开卡右上的箭头：点一下收起，长按就置顶；置顶的笔记永远排最前。</p>
+    <div class="chips">
+      <span>置顶胶囊右端<b>红尖角封盖</b></span>
+      <span>再长按取消置顶</span>
+    </div>
+    <div class="small">置顶状态跟着笔记走，同步和备份都带上。</div>
+  </div>
+
+  <div class="callout right plain" style="left:610px;top:140px;font-size:16px;padding:8px 16px">
+    长按右上箭头置顶，再长按取消
+  </div>
+  <div class="callout right plain" style="left:560px;top:368px;font-size:16px;padding:8px 16px">
+    红尖角 = 已置顶
+  </div>
+
+  <!-- 手机：展开卡（右上箭头）+ 置顶红尖角收起胶囊 -->
+  <div class="phone" style="right:56px;top:30px">
+    <div class="di"></div>
+    <div class="phone-inner">
+      <div class="mock">
+        <div class="statusbar">
+          <span class="sb-time">9:41</span>
+          <span class="sb-ic">
+            <svg width="17" height="11" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.4" width="3" height="6.6" rx="1"/><rect x="10" y="2.8" width="3" height="9.2" rx="1"/><rect x="15" y="0.4" width="3" height="11.6" rx="1"/></svg>
+            <svg width="16" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4l2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/></svg>
+            <span class="batt"><i></i></span>
+          </span>
+        </div>
+        <div class="halo a"></div><div class="halo b"></div>
+        <div class="shade" style="background:rgba(6,26,24,.14)"></div>
+
+        <div class="fw wide" style="top:170px">
+          <div class="toolbar" style="align-self:flex-end">
+            <span class="tb"><svg class="ic"><use href="#i-add"/></svg></span>
+            <span class="tb"><svg class="ic"><use href="#i-paste"/></svg></span>
+            <span class="tb"><svg class="ic"><use href="#i-unfold-more"/></svg></span>
+            <span class="tb"><svg class="ic"><use href="#i-book"/></svg></span>
+            <span class="tb"><svg class="ic"><use href="#i-mic"/></svg></span>
+          </div>
+
+          <div class="ocard" style="background:#6F9AF0;width:280px">
+            <div class="row" style="font-size:11.5px">
+              <span>2026-11-28 09:41</span>
+              <span class="tagdot" style="background:#FF6B6B"></span>
+              <span class="tagdot" style="background:#FEA545"></span>
+              <span class="tagdot" style="background:#AE82E4"></span>
+              <span class="tagdot" style="background:#2E9F5C"></span>
+              <span class="sp"></span>
+              <span class="arr" style="position:relative">
+                <span class="ripple"></span>
+                <span class="tapdot"></span>
+                <svg class="ic" style="position:relative;z-index:2"><use href="#i-unfold-less"/></svg>
+              </span>
+            </div>
+            <div class="txt">周六下午三点，老地方见。地铁 2 号线 B 口上来那家咖啡店。</div>
+            <div class="act">
+              <span class="ab"><svg class="ic"><use href="#i-delete"/></svg></span>
+              <span class="ab"><svg class="ic"><use href="#i-alarm"/></svg></span>
+              <span class="ab"><svg class="ic"><use href="#i-copy"/></svg></span>
+              <span class="ab"><svg class="ic"><use href="#i-chat"/></svg></span>
+            </div>
+          </div>
+
+          <div class="ocard collapsed" style="background:#FEA545">
+            <span class="redcap"></span>
+            <span class="dot" style="width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.9);flex:none"></span>
+            <span class="one">钥匙放在玄关第二个抽屉里</span>
+            <span class="ct">08:15</span>
+          </div>
+
+          <div class="ocard collapsed" style="background:#2E9F5C">
+            <span class="dot" style="width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.9);flex:none"></span>
+            <span class="one">想给阳台加一盏暖光落地灯</span>
+            <span class="ct">昨天</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">声物记 · 悬浮窗随手记</div>
+  <div class="pageno">04 / 08</div>
+</section>
+
+<!-- ═══════════════ 05 手动待办清单 ═══════════════ -->
+<section class="slide" id="s5">
+  <div class="orb o1"></div><div class="orb o2"></div>
+
+  <div class="copy" style="left:64px;top:70px;width:500px">
+    <span class="step"><svg class="ic"><use href="#i-check-c"/></svg>04 · 手动待办清单</span>
+    <h1>悬浮窗里<br>记待办、打勾</h1>
+    <p class="lead">开口先说「待办」，再用顿号把几件事连起来，自动拆成清单；也能手动补一条、随手打勾。</p>
+    <div class="notecard">
+      收起胶囊末尾有<b>数字角标</b>——还有几件没做完，一眼看到。
+    </div>
+    <div class="chips">
+      <span>例：「<b>待办</b>，买牛奶、交电费」</span>
+    </div>
+  </div>
+
+  <div class="callout right plain" style="left:590px;top:447px;font-size:16px;padding:8px 16px">
+    还有 2 件没做完
+  </div>
+
+  <!-- 手机：待办展开卡 + 带角标的收起胶囊 -->
+  <div class="phone" style="right:56px;top:30px">
+    <div class="di"></div>
+    <div class="phone-inner">
+      <div class="mock">
+        <div class="statusbar">
+          <span class="sb-time">9:41</span>
+          <span class="sb-ic">
+            <svg width="17" height="11" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.4" width="3" height="6.6" rx="1"/><rect x="10" y="2.8" width="3" height="9.2" rx="1"/><rect x="15" y="0.4" width="3" height="11.6" rx="1"/></svg>
+            <svg width="16" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4l2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/></svg>
+            <span class="batt"><i></i></span>
+          </span>
+        </div>
+        <div class="halo a"></div><div class="halo b"></div>
+        <div class="shade" style="background:rgba(6,26,24,.14)"></div>
+
+        <div class="fw wide" style="top:150px">
+          <div class="toolbar" style="align-self:flex-end">
+            <span class="tb"><svg class="ic"><use href="#i-add"/></svg></span>
+            <span class="tb"><svg class="ic"><use href="#i-paste"/></svg></span>
+            <span class="tb"><svg class="ic"><use href="#i-unfold-more"/></svg></span>
+            <span class="tb"><svg class="ic"><use href="#i-book"/></svg></span>
+            <span class="tb"><svg class="ic"><use href="#i-mic"/></svg></span>
+          </div>
+
+          <div class="ocard" style="background:#2E9F5C">
+            <div class="row">
+              <span class="dot"></span><span>11-27 20:40</span><span class="sp"></span>
+              <svg class="ic"><use href="#i-task"/></svg>
+            </div>
+            <div class="txt" style="margin-top:4px">周末把相机装备整一遍</div>
+            <div style="margin-top:6px">
+              <div class="chk"><span class="cbox on"><svg class="ic"><use href="#i-check"/></svg></span><span class="done">相机电池全部充满</span></div>
+              <div class="chk"><span class="cbox"></span><span>充电宝带上</span></div>
+              <div class="chk"><span class="cbox"></span><span>导出上个月的照片</span></div>
+              <div class="addrow"><svg class="ic"><use href="#i-add"/></svg>加一条待办</div>
+            </div>
+            <div class="act">
+              <span class="ab"><svg class="ic"><use href="#i-delete"/></svg></span>
+              <span class="ab"><svg class="ic"><use href="#i-alarm"/></svg></span>
+              <span class="ab"><svg class="ic"><use href="#i-unfold-less"/></svg></span>
+              <span class="ab"><svg class="ic"><use href="#i-chat"/></svg></span>
+            </div>
+          </div>
+
+          <div class="ocard collapsed" style="background:#2E9F5C">
+            <span class="dot" style="width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.9);flex:none"></span>
+            <span class="one">周末把相机装备整一遍</span>
+            <span class="todo">2</span>
+            <span class="arr"><svg class="ic"><use href="#i-chevron"/></svg></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">声物记 · 清单随笔记同步与备份</div>
+  <div class="pageno">05 / 08</div>
+</section>
+
+<!-- ═══════════════ 06 录音声纹动画 ═══════════════ -->
+<section class="slide" id="s6">
+  <div class="orb o1"></div><div class="orb o2"></div>
+
+  <div class="copy" style="left:64px;top:70px;width:500px">
+    <span class="step"><svg class="ic"><use href="#i-wave"/></svg>05 · 录音声纹</span>
+    <h1>一开麦<br>声纹就跳起来</h1>
+    <p class="lead">悬浮窗一开录，胶囊里就有实时跳动的声纹——录没录上、有没有在录，一眼就知道。</p>
+    <div class="chips">
+      <span>黑色 / 蓝色<b>两套配色</b></span>
+      <span>设置里随时换</span>
+    </div>
+  </div>
+
+  <!-- 手机：录音胶囊（黑 / 蓝两套配色） -->
+  <div class="phone" style="right:56px;top:30px">
+    <div class="di"></div>
+    <div class="phone-inner">
+      <div class="mock">
+        <div class="statusbar">
+          <span class="sb-time">9:41</span>
+          <span class="sb-ic">
+            <svg width="17" height="11" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.4" width="3" height="6.6" rx="1"/><rect x="10" y="2.8" width="3" height="9.2" rx="1"/><rect x="15" y="0.4" width="3" height="11.6" rx="1"/></svg>
+            <svg width="16" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4l2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/></svg>
+            <span class="batt"><i></i></span>
+          </span>
+        </div>
+        <div class="halo a"></div><div class="halo b"></div>
+        <div class="shade" style="background:rgba(6,26,24,.14)"></div>
+
+        <div class="fw wide" style="top:190px">
+          <div class="toolbar" style="align-self:flex-end">
+            <span class="tb"><svg class="ic"><use href="#i-add"/></svg></span>
+            <span class="tb"><svg class="ic"><use href="#i-paste"/></svg></span>
+            <span class="tb"><svg class="ic"><use href="#i-unfold-more"/></svg></span>
+            <span class="tb"><svg class="ic"><use href="#i-book"/></svg></span>
+            <span class="tb hot" style="position:relative">
+              <span class="ripple"></span>
+              <svg class="ic" style="position:relative;z-index:2"><use href="#i-mic"/></svg>
+            </span>
+          </div>
+
+          <div class="ocard" style="background:#20262B">
+            <div class="row">
+              <span class="dot" style="background:#FF6B6B"></span><span>正在录音</span><span class="sp"></span>
+              <span style="font-variant-numeric:tabular-nums">0:12</span>
+            </div>
+            <div class="recwave">
+              <i style="height:8px"></i><i style="height:14px"></i><i style="height:22px"></i><i style="height:28px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:20px"></i><i style="height:26px"></i><i style="height:14px"></i><i style="height:8px"></i><i style="height:16px"></i><i style="height:24px"></i><i style="height:30px"></i><i style="height:20px"></i><i style="height:12px"></i><i style="height:22px"></i><i style="height:26px"></i><i style="height:16px"></i><i style="height:9px"></i><i style="height:18px"></i><i style="height:24px"></i><i style="height:28px"></i><i style="height:14px"></i><i style="height:20px"></i><i style="height:12px"></i><i style="height:24px"></i><i style="height:18px"></i><i style="height:10px"></i>
+            </div>
+          </div>
+
+          <div class="ocard" style="background:#3D6EB4">
+            <div class="row">
+              <span class="dot" style="background:#FF6B6B"></span><span>正在录音 · 蓝色配色</span><span class="sp"></span>
+              <span style="font-variant-numeric:tabular-nums">0:05</span>
+            </div>
+            <div class="recwave" style="height:24px">
+              <i style="height:6px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:24px"></i><i style="height:14px"></i><i style="height:8px"></i><i style="height:16px"></i><i style="height:22px"></i><i style="height:12px"></i><i style="height:7px"></i><i style="height:14px"></i><i style="height:20px"></i><i style="height:24px"></i><i style="height:16px"></i><i style="height:10px"></i><i style="height:18px"></i><i style="height:22px"></i><i style="height:13px"></i><i style="height:8px"></i><i style="height:15px"></i><i style="height:19px"></i><i style="height:23px"></i><i style="height:12px"></i><i style="height:16px"></i><i style="height:9px"></i><i style="height:19px"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">声物记 · 悬浮窗语音录音</div>
+  <div class="pageno">06 / 08</div>
+</section>
+
+<!-- ═══════════════ 07 随手记归档升级 ═══════════════ -->
+<section class="slide" id="s7">
+  <div class="orb o1"></div><div class="orb o2"></div>
+
+  <div class="copy" style="left:64px;top:70px;width:510px">
+    <span class="step"><svg class="ic"><use href="#i-archive"/></svg>06 · 随手记归档升级</span>
+    <h1>活跃、已归档<br>分成两个标签</h1>
+    <p class="lead">归档入口挪到顶部，两个标签页一点就切；已归档的按归档时间排列，最近归档的排最上。</p>
+    <div class="small">活跃笔记左滑归档；切到已归档再左滑，才是彻底删除。</div>
+    <div class="chips">
+      <span>顶部区域更紧凑</span>
+      <span>导出到 Obsidian 自动进归档夹</span>
+    </div>
+  </div>
+
+  <!-- 手机：已归档标签页 -->
+  <div class="phone" style="right:56px;top:30px">
+    <div class="di"></div>
+    <div class="phone-inner">
+      <div class="mock">
+        <div class="statusbar">
+          <span class="sb-time">9:41</span>
+          <span class="sb-ic">
+            <svg width="17" height="11" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.4" width="3" height="6.6" rx="1"/><rect x="10" y="2.8" width="3" height="9.2" rx="1"/><rect x="15" y="0.4" width="3" height="11.6" rx="1"/></svg>
+            <svg width="16" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4l2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/></svg>
+            <span class="batt"><i></i></span>
+          </span>
+        </div>
+        <div class="halo a"></div><div class="halo b"></div>
+
+        <div class="diary-top">
+          <div class="search"><svg class="ic"><use href="#i-search"/></svg><span>搜索回忆...</span></div>
+          <div class="chipbtn"><svg class="ic"><use href="#i-filter"/></svg></div>
+          <div class="chipbtn"><svg class="ic"><use href="#i-download"/></svg></div>
+        </div>
+
+        <div class="toptabs">
+          <span class="tab">活跃</span>
+          <span class="tab on">已归档 · 3</span>
+        </div>
+
+        <div class="list top2">
+          <div class="dcard arch">
+            <div class="meta"><svg class="ic" style="width:13px;height:13px"><use href="#i-archive"/></svg><span>今天 09:12 归档</span></div>
+            <div class="dtext strike">冰箱里的牛奶还有两天过期</div>
+          </div>
+          <div class="dcard arch">
+            <div class="meta"><svg class="ic" style="width:13px;height:13px"><use href="#i-archive"/></svg><span>昨天 21:36 归档</span></div>
+            <div class="dtext strike">把季度复盘初稿发出去</div>
+          </div>
+          <div class="dcard arch">
+            <div class="meta"><svg class="ic" style="width:13px;height:13px"><use href="#i-archive"/></svg><span>11-26 18:40 归档</span></div>
+            <div class="dtext strike">给绿萝浇水，顺手擦一下叶子</div>
+          </div>
+        </div>
+
+        <div class="nav">
+          <div class="it"><svg class="ic"><use href="#i-mic"/></svg><span>存物品</span></div>
+          <div class="it"><svg class="ic"><use href="#i-search"/></svg><span>查物品</span></div>
+          <div class="it on"><svg class="ic"><use href="#i-book"/></svg><span>随手记</span></div>
+          <div class="it"><svg class="ic"><use href="#i-settings"/></svg><span>设置</span></div>
+        </div>
+        <div class="fab"><svg class="ic"><use href="#i-mic"/></svg></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">声物记 · 归档不是删除，随时恢复</div>
+  <div class="pageno">07 / 08</div>
+</section>
+
+<!-- ═══════════════ 08 体验优化汇总 ═══════════════ -->
+<section class="slide" id="s8">
+  <div class="orb o1"></div><div class="orb o2"></div>
+
+  <div class="copy" style="left:64px;top:80px;width:430px">
+    <span class="step"><svg class="ic"><use href="#i-bolt"/></svg>还有 7 项 · 体验优化</span>
+    <h1>细节也磨了<br>一圈</h1>
+    <div class="notecard" style="margin-top:20px">
+      顺带修了一批小毛病：<b>音量键被 ROM 拦截</b>、滚动掉帧、转写文字跳动、清单勾选错位等。
+    </div>
+    <div class="small">右侧每一条都已在 1.7.0 上线。</div>
+  </div>
+
+  <div class="optlist" style="right:56px;top:60px;width:470px">
+    <div class="opt"><span class="oi"><svg class="ic"><use href="#i-edit"/></svg></span><span class="tx"><b>Markdown 自动导出</b><small>选好文件夹自动导出，删除联动归档夹</small></span></div>
+    <div class="opt"><span class="oi"><svg class="ic"><use href="#i-chat"/></svg></span><span class="tx"><b>系统分享静默存</b><small>其他 App 分享文字直接进随手记</small></span></div>
+    <div class="opt"><span class="oi"><svg class="ic"><use href="#i-alarm"/></svg></span><span class="tx"><b>提醒铃声可换</b><small>铃声可换，删除 / 归档联动日历</small></span></div>
+    <div class="opt"><span class="oi"><svg class="ic"><use href="#i-paste"/></svg></span><span class="tx"><b>音量键存剪贴板</b><small>按一下存下刚复制的内容</small></span></div>
+    <div class="opt"><span class="oi"><svg class="ic"><use href="#i-mic"/></svg></span><span class="tx"><b>麦克风自动切换</b><small>手机麦 / 耳机麦自动切换；黑蓝配色</small></span></div>
+    <div class="opt"><span class="oi"><svg class="ic"><use href="#i-shield"/></svg></span><span class="tx"><b>划走二次确认</b><small>划走删除先确认；标签页滑动过渡</small></span></div>
+    <div class="opt"><span class="oi"><svg class="ic"><use href="#i-image"/></svg></span><span class="tx"><b>存相册与调试日志</b><small>图片可存相册；日志可存文件</small></span></div>
+  </div>
+
+  <div class="foot">声物记 · 1.7.0 更新详解</div>
+  <div class="pageno">08 / 08</div>
+</section>
+
+</body>
+</html>

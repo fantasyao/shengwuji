@@ -3,13 +3,6 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme_extension.dart';
 import '../widgets/neu_widgets.dart';
 
-/// 设置页共享小组件（分组标题 / 卡片容器 / 入口行 / Pro 徽章）
-///
-/// settings_tab 主页与 lib/settings/ 各二级页共用，保证下沉改造后
-/// 主页入口行与二级页内部条目视觉一致（对照 settings_tab 原
-/// _buildSectionTitle/_buildCard/_buildThemeEntry/_buildProBadge 的样式）。
-
-/// 分组标题（原 _buildSectionTitle）
 class SettingsSectionTitle extends StatelessWidget {
   const SettingsSectionTitle(this.title, {super.key});
 
@@ -32,7 +25,6 @@ class SettingsSectionTitle extends StatelessWidget {
   }
 }
 
-/// 卡片容器（原 _buildCard）
 class SettingsCard extends StatelessWidget {
   const SettingsCard({super.key, required this.child, this.padding});
 
@@ -42,7 +34,6 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ext = AppThemeExtension.of(context);
-    // 新拟物主题：凸起卡片（圆角档 18，双向阴影），分隔线由调用方用凹槽细线替代
     if (ext.isNeumorphic) {
       return Container(
         decoration: neuRaisedDecoration(context, radius: 18),
@@ -68,8 +59,6 @@ class SettingsCard extends StatelessWidget {
   }
 }
 
-/// 设置入口行（原 _buildThemeEntry/_buildCorrectionEntry 视觉）：
-/// 左图标 + 标题（可带后缀徽章/状态点）+ 副标题摘要 + 右箭头，点击整行跳转
 class SettingsEntryRow extends StatelessWidget {
   const SettingsEntryRow({
     super.key,
@@ -84,7 +73,6 @@ class SettingsEntryRow extends StatelessWidget {
   final String title;
   final String? subtitle;
 
-  /// 标题文字后的附加小部件（Pro 徽章 / 无障碍状态点等）
   final Widget? titleSuffix;
 
   final VoidCallback? onTap;
@@ -128,7 +116,6 @@ class SettingsEntryRow extends StatelessWidget {
         ],
       ),
     );
-    // 新拟物主题：整行按住凹陷（预览拍板的入口行交互），替代水波纹
     if (ext.isNeumorphic) {
       return NeuPressable(
         onTap: onTap,
@@ -145,10 +132,6 @@ class SettingsEntryRow extends StatelessWidget {
   }
 }
 
-/// 开关行分流：拟物主题用 NeuSwitchTile（凹槽开关），其余主题用 SwitchListTile
-///
-/// 统一旧主题侧的既有约定（dense + contentPadding.zero + controlAffinity.leading），
-/// 替换处只传 title/subtitle/value/onChanged 四参，避免 11 处调用各写一遍分支。
 Widget buildSettingsSwitchTile(
   BuildContext context, {
   required Widget title,
@@ -176,13 +159,6 @@ Widget buildSettingsSwitchTile(
   );
 }
 
-/// 单选 chip 分流：拟物主题用 [NeuChoiceChip]（凸起/凹陷胶囊），其余保持
-/// M3 ChoiceChip（默认主题渲染路径零变化）
-///
-/// [icon] 为常规单图标；[iconSize] 供「图标本身暗示档位」的选择器（字号/
-/// 面板条数/把手大小/边距）按档位缩放；[avatar] 为完全自定义预览（如把手
-/// 主题的双色圆点），传了则忽略 [icon]。点击回调统一为 [onTap]，点已选中项
-/// 也照常触发（原各选择器的保存语义不变）。
 Widget buildSettingsChoiceChip(
   BuildContext context, {
   required Widget label,
@@ -226,12 +202,6 @@ Widget buildSettingsChoiceChip(
   );
 }
 
-/// 主按钮分流：拟物主题 = 同色凸起 + 品牌青文字 + 按住凹陷（设计规范
-/// 2026-09-17 拍板「主 CTA 纯同色凸起，不用彩色渐变底」）；其余主题保持
-/// 既有 ElevatedButton 样式
-///
-/// [expand] = true 时占满父级宽度（等宽设置卡按钮行）；false 用于内联按钮。
-/// [busy] 只替换图标为加载圈并禁点，文案不变（原测试连接/立即同步语义）。
 Widget buildSettingsPrimaryButton(
   BuildContext context, {
   required IconData icon,
@@ -299,9 +269,6 @@ Widget buildSettingsPrimaryButton(
   );
 }
 
-/// 次级按钮分流：拟物主题 = 同色凸起 + 品牌青文字（按住凹陷），其余主题
-/// 保持既有描边 OutlinedButton（对齐 settings_tab._buildSecondaryBtn 的
-/// 拟物分支，2026-09-18 真机反馈描边按钮没有拟物突出效果）
 Widget buildSettingsSecondaryButton(
   BuildContext context, {
   required IconData icon,
@@ -365,19 +332,6 @@ Widget buildSettingsSecondaryButton(
   );
 }
 
-/// 拟物主题输入框外壳：同色凹陷（NeuInset）+ 无填充无边框的 TextField；
-/// 其余主题原样返回（调用方自行保持既有 filled 白卡样式）
-///
-/// 拟物主题下 scaffold/card 同色，TextField 若继续 filled=cardBackground 会
-/// 与卡片粘连成一块平面；外层 NeuInset 的晕影 painter 画在 child 之下，因此
-/// 拟物分支必须 `filled: false` 让内阴影透出来（与 record_tab 现代输入框、
-/// 随手记搜索框同款约束）。
-///
-/// ⚠️ 拟物分支不要传 `InputDecoration.labelText`（2026-10-28 用户真机反馈
-/// WebDAV 输入框「文字一半在边框里、边框变高」）：浮动标签会压在上边框线上
-/// 并为标签切口预留上内边距，而拟物壳没有可见边框，标签就悬在凹陷上沿、
-/// 被内阴影切掉半截。改为把标签交给本函数的 [label] 画在凹陷**外**上方
-/// （12px 小标题），调用方在拟物分支把 labelText 置空即可。
 Widget buildSettingsFieldShell(
   BuildContext context, {
   required Widget field,
@@ -402,7 +356,6 @@ Widget buildSettingsFieldShell(
   );
 }
 
-/// Pro 徽章（金色胶囊，原 _buildProBadge，与主题卡片 Pro 角标同视觉）
 class SettingsProBadge extends StatelessWidget {
   const SettingsProBadge({super.key});
 

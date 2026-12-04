@@ -5,7 +5,7 @@
 2026-09-19 落地（feature/neumorphism-theme 分支）。Pro 解锁从「自觉点按钮」的君子协定升级为授权码体系：
 
 ```
-用户：设置页点 Pro 入口 → 扫码支付 ¥5
+用户：设置页点 Pro 入口 → 扫码支付（¥5 起，金额自定，上不封顶）
     → 发邮件到 fantasyao@foxmail.com（附付款截图 + 本机安卓 ID，App 内一键复制）
 开发者：tools/license/gen_license.py issue <安卓ID> 生成 16 字符授权码，邮件回复
 用户：App 内「输入授权码」→ Kotlin 哈希比对 → 永久解锁（is_pro_unlocked=true）
@@ -23,7 +23,7 @@ payload = salt(2B 随机) + SHA256("{secret}:{androidId}:{salt_hex}")[0:8]   # �
 
 - salt 每次随机 ⇒ 同一设备每次生成的码都不同（随机授权码）。
 - 算法三处实现严格一致，改动必须三处同步：`tools/license/gen_license.py`（生成/交叉验证）、`MainActivity.verifyLicenseCode`（App 内校验）、`lib/utils/license_service.dart`（格式预校验 normalize 规则）。
-- **⚠️ 防伪边界（如实声明）**：secret 以异或掩码两段 base64 存于 Kotlin 常量，随 APK 分发且仓库开源——防伪强度为逆向门槛（挡普通用户乱输码/改布尔），**不挡认真逆向**。经用户拍板接受（¥5 应用）。secret 明文仅存 `tools/license/secret.txt`（已 gitignore）；泄露 = 体系作废，补救需换 secret 并给所有已付费用户重发码。
+- **⚠️ 防伪边界（如实声明）**：secret 以异或掩码两段 base64 存于 Kotlin 常量，随 APK 分发且仓库开源——防伪强度为逆向门槛（挡普通用户乱输码/改布尔），**不挡认真逆向**。经用户拍板接受（¥5 起的小额付费应用）。secret 明文仅存 `tools/license/secret.txt`（已 gitignore）；泄露 = 体系作废，补救需换 secret 并给所有已付费用户重发码。
 
 ### 生成工具（开发者本机）
 
@@ -84,11 +84,13 @@ uv run tools/license/gen_license.py kotlinc                   # 输出 secret �
 
 `lib/widgets/pro_unlock_dialog.dart`，`show()` 返回 `Future<bool>`（关闭时 Pro 是否已可用，调用方据此继续原操作）。按钮层级：
 
-1. 主实心金「扫码支付 ¥5 解锁」→ 付款方式弹层 → 全屏付款码（长按存相册）
+1. 主实心金「扫码支付 ¥5 起解锁」→ 付款方式弹层（标题「选择付款方式（¥5 起，金额自定）」）→ 全屏付款码（长按存相册）
 2. 浅金描边「输入授权码解锁」→ 子弹层（TextField + 粘贴 + 格式预校验 + channel 验证，通过写 `is_pro_unlocked` 逐层 pop(true)）
 3. 灰描边「先免费试用 7 天」（仅未开过试用显示；试用中显示剩余天数文案）
 
 信息行：本机安卓 ID（一键复制）、开发者邮箱 `LicenseService.kSupportEmail`（一键复制）。旧「已扫码点击解锁 / 先使用后续付费」君子协定出口已删除。
+
+**定价口径（2026-11-04）**：「¥5 起永久解锁 Pro，多多益善、上不封顶」——收款码是随包静态微信/支付宝码、无支付 SDK，金额本来就由用户扫码后自填，所以「不封顶」零技术成本，纯文案改动。措辞必须带「起」：写成「¥5 永久解锁」再讲「上不封顶」自相矛盾。弹窗说明区刻意保持 4 行（情绪两句 + 流程压成一行），行数增加会让窄屏/特大字号下「先免费试用 7 天」按钮顶出可视区（2026-09-19 真机踩过的坑）。
 
 ## 测试与验证
 
@@ -118,3 +120,4 @@ uv run tools/license/gen_license.py kotlinc                   # 输出 secret �
 | 2026-09-19 | 存量君子协定用户失效处理：永久解锁判定升级为「解锁布尔 + 授权码记录」双要素（判定升级，非物理刷字段） |
 | 2026-09-21 | 发码工具 GUI 化：license_gui.py（输入框/复制/历史记录）+ 授权码工具.vbs 启动器，算法仍单点在 gen_license.py |
 | 2026-09-21 | 安卓发码 APP：tools/license-keygen-android/ 独立最小工程（整目录 gitignore），固定盐单测与 Python 端逐字符对拍；换 secret 同步点从两处变三处 |
+| 2026-11-04 | 定价口径改为「¥5 起，多多益善、上不封顶」（纯文案，静态收款码本就支持自填金额）：弹窗说明区重写为「情绪两句 + 流程一行」但保持 4 行、主按钮「扫码支付 ¥5 起解锁」、付款方式弹层标题带「金额自定」 |

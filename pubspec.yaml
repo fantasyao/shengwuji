@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.6.0+27
+version: 1.7.0+28
 
 environment:
   sdk: ^3.10.3
@@ -113,6 +113,7 @@ flutter:
     - assets/silero_vad.onnx
     - assets/sounds/success.mp3
     - assets/sounds/failure.wav
+    - assets/ringtone/       # 内置闹钟铃声（tools/gen_ringtones.py 合成，原生 MediaPlayer openFd 播放）
     - assets/tts-model/
     - assets/tts-model/espeak-ng-data.zip
     - assets/weixinpay.png  # Pro 解锁弹窗：微信付款码

@@ -207,4 +207,41 @@ void main() {
     expect(content, contains('ONLY_DART'));
     expect(content, isNot(contains('原生运行日志')));
   });
+
+  test('合并导出：调试模式 logcat 文件存在时打包为独立段，旧段在前', () async {
+    await File('${tmpDir.path}/debug_logcat.txt.old').writeAsString(
+      '=== 调试模式 logcat 抓取开始 旧会话 ===\n[00:00:00.000] LOGCAT_OLD\n',
+    );
+    await File('${tmpDir.path}/debug_logcat.txt').writeAsString(
+      '=== 调试模式 logcat 抓取开始 新会话 ===\n11-08 12:00:00.000 D/flutter( 1234): LOGCAT_CURRENT\n',
+    );
+
+    AppLogger.appLog('DART_SIDE');
+    await AppLogger.debugSettle();
+
+    final merged = await AppLogger.debugBuildMergedExport();
+    final content = merged.readAsStringSync();
+    expect(content, contains('========== 调试模式 logcat 全量日志 =========='));
+    expect(
+      content,
+      contains('========== 调试模式 logcat 全量日志（上一代 .old） =========='),
+    );
+    expect(content, contains('LOGCAT_OLD'));
+    expect(content, contains('LOGCAT_CURRENT'));
+    expect(
+      content.indexOf('LOGCAT_OLD'),
+      lessThan(content.indexOf('LOGCAT_CURRENT')),
+      reason: '旧段在前，保持同类日志的时间顺序',
+    );
+  });
+
+  test('合并导出：调试模式未开过（无 logcat 文件）不生成空段', () async {
+    AppLogger.appLog('NO_LOGCAT_CASE');
+    await AppLogger.debugSettle();
+
+    final merged = await AppLogger.debugBuildMergedExport();
+    final content = merged.readAsStringSync();
+    expect(content, contains('NO_LOGCAT_CASE'));
+    expect(content, isNot(contains('调试模式 logcat 全量日志')));
+  });
 }

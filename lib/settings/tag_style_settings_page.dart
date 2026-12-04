@@ -5,12 +5,6 @@ import '../theme/app_theme_extension.dart';
 import '../utils/diary_tag.dart';
 import 'settings_widgets.dart';
 
-/// 「标签外观」二级页（2026-10-22）
-///
-/// 4 个固定槽位（tag id 不变，CSV/云同步/旧数据零迁移）只允许换图标与颜色：
-/// 点槽位 → 底部弹层选 24 个精选图标 + 10 个颜色。保存走 [DiaryTagStyles]，
-/// 主 App 日记页立即重绘；悬浮窗独立 engine 在下次展开前重读；电脑访问网页
-/// 每次拉列表时读同一份 prefs。配置随全量备份 ZIP（tag_config.json）迁移
 class TagStyleSettingsPage extends StatefulWidget {
   const TagStyleSettingsPage({super.key});
 
@@ -176,7 +170,6 @@ class _TagStyleSettingsPageState extends State<TagStyleSettingsPage> {
   }
 }
 
-/// 单个槽位的图标/颜色选择弹层（取消返回 null，完成返回新 [DiaryTagStyle]）
 class _TagStylePickerSheet extends StatefulWidget {
   const _TagStylePickerSheet({
     required this.tag,
@@ -214,7 +207,6 @@ class _TagStylePickerSheetState extends State<_TagStylePickerSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 实时预览：与悬浮窗卡片上的选中态一致（白底圆 + 标注色图标）
               Center(
                 child: Column(
                   children: [

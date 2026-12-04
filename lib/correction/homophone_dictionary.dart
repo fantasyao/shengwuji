@@ -1,14 +1,10 @@
 import 'dart:convert';
 
-/// 同音词命中：文本中某处出现了同音组内的词，整组候选进入上下文评分
 class HomophoneMatch {
-  /// 全组候选词（含命中词自身，原形大小写）
   final List<String> candidates;
 
-  /// 命中的原文片段
   final String matchedWord;
 
-  /// 在原文中的区间 [start, end)
   final int start;
   final int end;
 
@@ -23,18 +19,11 @@ class HomophoneMatch {
   String toString() => '$matchedWord@$start';
 }
 
-/// 同音词词典：只提供候选，不决定答案（方案§4/§21）。
-///
-/// JSON 形如 `{"groups": [["质朴","智谱"], ...]}`——同一组内的词互为候选。
-/// 文本任一处出现组内任一词，该位置及其全组候选交给 ContextScorer 评分，
-/// 词典本身不做任何替换决定。
 class HomophoneDictionary {
   final List<List<String>> groups;
 
-  /// 折叠（小写）词 → 所属组（组的实例共享，isSameGroup 用 identical 判定）
   final Map<String, List<String>> _wordToGroup;
 
-  /// 全部折叠后的词（findMatches 扫描用）
   final Set<String> _allWords;
 
   HomophoneDictionary._(this.groups)
@@ -63,19 +52,14 @@ class HomophoneDictionary {
             for (final w in g)
               if (w is String && w.trim().isNotEmpty) w.trim(),
           ],
-    ]
-        .where((g) => g.length >= 2)
-        .toList(); // 单词组没有歧义，跳过（省扫描）
+    ].where((g) => g.length >= 2).toList();
     return HomophoneDictionary._(groups);
   }
 
   static String _fold(String w) => w.toLowerCase();
 
-  /// 词是否收录在任一同音组
   bool containsWord(String word) => _wordToGroup.containsKey(_fold(word));
 
-  /// 两个词是否属于同一同音组（用于把这类纠错对从盲替换表分流出去）。
-  /// 任一词未收录、或分属不同组 → false
   bool isSameGroup(String a, String b) {
     if (_fold(a) == _fold(b)) return false;
     final ga = _wordToGroup[_fold(a)];
@@ -83,9 +67,6 @@ class HomophoneDictionary {
     return ga != null && identical(ga, gb);
   }
 
-  /// 找出文本中所有同音组命中：按 start 升序排列，重叠命中只保留最先
-  /// 出现的一个（同组词互不为子串，正常语料不会重叠，此为防御）。
-  /// 匹配对 ASCII 大小写不敏感（组里若收录英文词也能命中）
   List<HomophoneMatch> findMatches(String text) {
     if (text.isEmpty || _allWords.isEmpty) return const [];
     final lower = text.toLowerCase();
@@ -105,7 +86,6 @@ class HomophoneDictionary {
       }
     }
     if (raw.isEmpty) return const [];
-    // start 升序；同起点时长者优先（先吃长词，短词因重叠被跳过）
     raw.sort((a, b) {
       final byStart = a.start.compareTo(b.start);
       return byStart != 0 ? byStart : b.end.compareTo(a.end);

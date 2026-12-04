@@ -3,6 +3,9 @@
 // - 单图右滑超过阈值关闭、未过阈值回弹不关闭、左滑交给 InteractiveViewer 不关闭
 // - 多图左右滑动切换、页码指示；多图右滑不再关闭
 // - 左上角删除钮（2026-10-25）：只在本机自拍截图页进确认态，电脑端图页只提示
+// - 底部保存钮（2026-11-05）：成功/失败反馈文字 + 定时消失 + 翻页作废；
+//   gal 是 Pigeon 通道在测试环境 await 永不完成（诊断实测挂起），用
+//   debugSaveOverride 注入假实现驱动成功/失败分支
 import 'dart:convert';
 import 'dart:io';
 
@@ -40,6 +43,11 @@ void main() {
     closeCount = 0;
     deleteCount = 0;
     foreignTapCount = 0;
+  });
+
+  tearDown(() {
+    // 保存注入口不归还 null 会泄漏进其他测试文件/用例
+    OverlayImagePreview.debugSaveOverride = null;
   });
 
   Future<void> pumpPreview(
@@ -225,6 +233,59 @@ void main() {
     expect(foreignTapCount, 1);
     expect(deleteCount, 0);
     expect(find.text('确认删除？'), findsNothing);
+    expect(closeCount, 0);
+  });
+
+  testWidgets('底部保存钮渲染，保存成功反馈「已保存到相册」且不关闭', (tester) async {
+    await pumpPreview(tester);
+    expect(find.byKey(const Key('imageSaveButton')), findsOneWidget);
+
+    OverlayImagePreview.debugSaveOverride = (_) async {};
+    await tester.tap(find.byKey(const Key('imageSaveButton')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('已保存到相册'), findsOneWidget);
+    expect(find.text('保存失败，请重试'), findsNothing);
+    expect(closeCount, 0);
+  });
+
+  testWidgets('保存抛异常容错成失败反馈文字，且不关闭预览', (tester) async {
+    await pumpPreview(tester);
+    OverlayImagePreview.debugSaveOverride = (_) async => throw Exception('磁盘满');
+    await tester.tap(find.byKey(const Key('imageSaveButton')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('保存失败，请重试'), findsOneWidget);
+    expect(find.text('已保存到相册'), findsNothing);
+    expect(closeCount, 0);
+  });
+
+  testWidgets('保存反馈 1.8s 自动消失，期间不误关预览', (tester) async {
+    await pumpPreview(tester);
+    OverlayImagePreview.debugSaveOverride = (_) async {};
+    await tester.tap(find.byKey(const Key('imageSaveButton')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('已保存到相册'), findsOneWidget);
+
+    // 推进假时钟越过 1800ms 定时器
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('已保存到相册'), findsNothing);
+    expect(closeCount, 0);
+  });
+
+  testWidgets('多图翻页后保存反馈作废（说的是上一张那张）', (tester) async {
+    await pumpPreview(tester, imagePaths: [imagePath, otherImagePath]);
+    OverlayImagePreview.debugSaveOverride = (_) async {};
+    await tester.tap(find.byKey(const Key('imageSaveButton')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('已保存到相册'), findsOneWidget);
+
+    await tester.drag(find.byType(PageView), const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 2'), findsOneWidget);
+    expect(find.text('已保存到相册'), findsNothing);
     expect(closeCount, 0);
   });
 }

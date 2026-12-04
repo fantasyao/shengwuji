@@ -38,7 +38,7 @@ Google Drive / OneDrive（都不支持 WebDAV，走各自 OAuth API）时在
 ├── audio/                 # 录音本体（文件名 = 本地 diary_audio 里的 basename）
 └── v2/
     ├── manifest.json      # protocol_version / min_reader_version / writers{设备→last_seen} / counts
-    ├── notes.json         # 日记全量：uuid/content/created_at/updated_at/rev/mark/archived/locked/sort_order/tags/attachments/extras
+    ├── notes.json         # 日记全量：uuid/content/created_at/updated_at/rev/mark/archived/locked/pinned/sort_order/tags/attachments/extras
     ├── tombstones.json    # 日记删除墓碑（uuid + deleted_at，非 note 类型行原样保留）
     └── assets/<xx>/       # 截图本体（内容寻址目录，xx = sha 前两位）
 ```
@@ -229,6 +229,13 @@ If-Match），软锁只防常规误并发，极端同时点击下可能双开—
 > 笔记会落在对应时间位置，不会一口气堆到最前面（2026-10-25 用户反馈）。
 > 归档行 sort_order 恒为 null；远端没给顺序时保留本机值（拖动排序
 > 不 bump `updated_at`，两端各自重排的顺序不互相覆盖）。
+>
+> 置顶位 pinned（v21 悬浮窗收起胶囊置顶）随 v2 笔记上云：置顶 toggle
+> **bump `updated_at`**（用户内容状态，归档同款），按 LWW 正常裁决；
+> 参与载荷指纹（两端哈希清单同位插入，指纹常量互锁在两端测试里）。
+> 归档行 pinned 恒 false（归档即清置顶域）。电脑端列表置顶区在前
+>（`NotesController._sort` pinned 优先，区内仍按创建时间倒序）；手机
+> 端只有悬浮窗消费置顶（getDiaries `pinnedFirst` 开关），主 App 不跟随。
 
 - **自然键辅助去重**的原因：本地备份 ZIP 导入会给复原行造新 uuid，
   只按 uuid 合并会把同一内容同步成两条；content+created_at（微秒级
@@ -588,3 +595,15 @@ engine 的计数是快照；没有准确的剩余额度（600/1500 只是免费/
   提示去电脑端删），刻意不做「只删手机本地副本」的假删除——来源端笔记附件仍在，
   下轮会重发布并被本机补下。详见「截图附件同步」的删除边界两条与
   floating-window.md「卡片截图附件」；overlay_image_preview_test 增至 12 例。
+- 2026-11-08：日记**置顶位 pinned 跨端同步**（v21 悬浮窗收起胶囊置顶，
+  用户拍板：主 App 日记页不跟随置顶、电脑端一起做）。`v2/notes.json`
+  顶层加 `pinned`（宽容解码 bool/1，旧版对端无字段按 false）；v1 投影
+  `diary.json` 同步加字段（旧端宽容）。置顶 toggle bump `updated_at`
+  （用户内容状态，归档同款 LWW）；参与载荷指纹——两端哈希清单同位插入
+  （locked 之后、sortOrder 之前），规范笔记指纹常量互锁在两端测试里
+  （sync_v2_test / sync_codec_test），任何一端单改哈希清单先红。归档行
+  pinned 恒 false（归档即清置顶域）。电脑端：SyncNote 加字段 + notes 表
+  schema v2（is_pinned 列）+ 列表置顶区在前。DB 升 v21：diary.is_pinned
+  （详见 @database.md v21 行、@floating-window.md「置顶」）。新增
+  db_upgrade_v21_test、sync_v2_test 置顶 3 例；flutter analyze 0 error、
+  flutter test 1146 全过；电脑端改动见其仓库文档。

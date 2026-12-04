@@ -6,12 +6,6 @@ import '../widgets/neu_widgets.dart';
 import 'diary_server_controller.dart';
 import 'diary_web_server.dart';
 
-/// 设置页「电脑访问」卡片：开关 + 状态 + 局域网地址展示。
-///
-/// 从 settings_tab 抽出为独立组件（照 OverlayPanelHeader 的 widgets/ 提取
-/// 惯例），状态直接订阅 [DiaryServerController.status]——开关动作发生在
-/// 本卡片，但服务的启动/停止/自恢复可以发生在任何位置（main.dart 冷启动
-/// 自恢复），单一数据源不会出现"开关显示与实际状态不一致"。
 class WebServerSettingsCard extends StatelessWidget {
   const WebServerSettingsCard({
     super.key,
@@ -21,7 +15,6 @@ class WebServerSettingsCard extends StatelessWidget {
 
   final DiaryServerController controller;
 
-  /// 局域网地址加载器（测试注入固定值；生产用 DiaryServerController.lanAddresses）
   final Future<List<String>> Function()? lanAddressesLoader;
 
   @override
@@ -43,8 +36,6 @@ class WebServerSettingsCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     '电脑访问服务',
-                    // 与设置页其他卡片标题（如「数据备份」）同款：textPrimary+14+bold，
-                    // 原先 textSecondary+13 偏暗不统一
                     style: TextStyle(
                       color: ext.textPrimary,
                       fontSize: 14,
@@ -52,7 +43,6 @@ class WebServerSettingsCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                // 新拟物主题：凹槽轨道+凸滑块开关；其余主题保持 M3 Switch
                 if (ext.isNeumorphic)
                   NeuSwitch(value: isOn, onChanged: _onToggle)
                 else
@@ -100,7 +90,6 @@ class WebServerSettingsCard extends StatelessWidget {
     );
   }
 
-  /// 开关切换（starting 中忽略——controller 有并发守卫，这里也挡一层防抖）
   void _onToggle(bool value) {
     if (controller.status.value.phase == DiaryServerPhase.starting) return;
     if (value) {
@@ -110,7 +99,6 @@ class WebServerSettingsCard extends StatelessWidget {
     }
   }
 
-  /// 局域网地址行：http://ip:9527 + 复制按钮
   Widget _buildAddressList(BuildContext context) {
     final ext = AppThemeExtension.of(context);
     final loader = lanAddressesLoader ?? DiaryServerController.lanAddresses;
@@ -159,8 +147,8 @@ class WebServerSettingsCard extends StatelessWidget {
 
   void _copyAddress(BuildContext context, String ip) {
     Clipboard.setData(ClipboardData(text: 'http://$ip:$kDiaryServerPort'));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('地址已复制，粘贴到电脑浏览器打开即可')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('地址已复制，粘贴到电脑浏览器打开即可')));
   }
 }

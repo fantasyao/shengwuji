@@ -7,10 +7,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app_logger.dart';
 import '../theme/app_theme_extension.dart';
+import '../utils/debug_log_capture.dart';
 import 'settings_widgets.dart';
 
-/// 「关于」二级页（zcode: 2026-09 设置页下沉——更新日志时间线 / 导出运行日志 /
-/// 开源许可从主页「关于」卡片搬入，主页只留版本入口行）
 class AboutPage extends StatefulWidget {
   const AboutPage({super.key});
 
@@ -19,37 +18,60 @@ class AboutPage extends StatefulWidget {
 }
 
 class _AboutPageState extends State<AboutPage> {
+  static const String _kDeveloperBlogUrl =
+      'https://fantasyao.github.io/posts/local-voice-item-manager/';
+
   String _appVersion = '';
-  bool _isExportingLog = false; // 运行日志导出中（拉起系统分享面板前禁用按钮+转圈）
+  bool _isExportingLog = false;
+  bool _debugCaptureEnabled = false;
+  bool _debugCaptureBusy = false;
 
   @override
   void initState() {
     super.initState();
     _loadAppVersion();
+    _loadDebugCapture();
   }
 
-  // --- 应用版本号 ---
+  Future<void> _loadDebugCapture() async {
+    final enabled = await DebugLogCapture.isEnabled();
+    if (mounted) setState(() => _debugCaptureEnabled = enabled);
+  }
+
+  Future<void> _toggleDebugCapture(bool enable) async {
+    if (_debugCaptureBusy) return;
+    setState(() => _debugCaptureBusy = true);
+    final ok = await DebugLogCapture.setEnabled(enable);
+    if (!mounted) return;
+    setState(() {
+      _debugCaptureBusy = false;
+      if (ok) _debugCaptureEnabled = enable;
+    });
+    if (!ok) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('调试模式开关失败（仅 Android 可用）')));
+    }
+  }
+
   Future<void> _loadAppVersion() async {
     try {
       final info = await PackageInfo.fromPlatform();
       if (mounted) {
         setState(() {
-          _appVersion = info.version; // 例如 "1.0.6"
+          _appVersion = info.version;
         });
       }
     } catch (e) {
       dev.log('读取版本号失败: $e');
-      // 回退：使用 pubspec.yaml 中的硬编码版本号
       if (mounted) {
         setState(() {
-          _appVersion = '1.6.0'; // 来自 pubspec.yaml version: 1.6.0+27
+          _appVersion = '1.7.0';
         });
       }
     }
   }
 
-  /// 导出应用运行日志（日志已由 AppLogger 实时落盘，这里主要耗时在
-  /// 拉起系统分享面板——用 loading 态兜底这段延迟）
   Future<void> _exportLog() async {
     if (_isExportingLog) return;
     setState(() => _isExportingLog = true);
@@ -67,9 +89,12 @@ class _AboutPageState extends State<AboutPage> {
     }
   }
 
-  /// 打开 App 下载页（GitHub Releases）——用系统浏览器（externalApplication）
-  Future<void> _openDownloadPage() async {
-    const url = 'https://github.com/fantasyao/shengwuji/releases';
+  Future<void> _openDownloadPage() =>
+      _openUrl('https://github.com/fantasyao/shengwuji/releases');
+
+  Future<void> _openDeveloperBlog() => _openUrl(_kDeveloperBlogUrl);
+
+  Future<void> _openUrl(String url) async {
     try {
       final ok = await launchUrl(
         Uri.parse(url),
@@ -117,7 +142,6 @@ class _AboutPageState extends State<AboutPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 应用名称和版本号
                 Row(
                   children: [
                     Icon(Icons.info_outline, color: ext.primary, size: 20),
@@ -145,7 +169,6 @@ class _AboutPageState extends State<AboutPage> {
                 ),
                 const SizedBox(height: 16),
 
-                // 更新日志（可展开）
                 ExpansionTile(
                   tilePadding: EdgeInsets.zero,
                   childrenPadding: const EdgeInsets.only(top: 8),
@@ -165,6 +188,26 @@ class _AboutPageState extends State<AboutPage> {
                     ],
                   ),
                   children: [
+                    _buildChangelogItem(
+                      version: "v1.7.0",
+                      date: "2026-12-04",
+                      changes: [
+                        "【新功能】在线识别：本机离线识别之外，还能在设置里填第三方服务商的 API Key 走在线识别；新增腾讯云，短录音和长录音自动分开走、失败自动换另一条路；设置页能看本月用量（次数 + 时长），还有「怎么拿 Key」的引导；悬浮窗录音同样支持",
+                        "【新功能】笔记生成分享图：随手记里长按 AI 按钮，把笔记做成一张适合发朋友圈 / 小红书的图片；3 款模板（白纸黑字 / 场记板 / 时段色卡），笔记里的图片附件会一起排进去，待办清单显示成打勾样式",
+                        "【新功能】悬浮窗收起胶囊长按置顶：长按卡片右上角的箭头，一键置顶 / 取消置顶，置顶的笔记带红色标记",
+                        "【新功能】悬浮窗手动待办清单：悬浮窗里能直接记待办、打勾，主 App 日记页同步支持；收起胶囊上显示还有几件没做完",
+                        "【新功能】录音声纹动画：悬浮窗录音时，胶囊里实时显示跳动的声纹，一开录就有",
+                        "【新功能】随手记归档升级：归档入口挪到顶部，分成「活跃 / 已归档」两个标签页，归档笔记按归档时间排列，顶部区域更紧凑",
+                        "【体验优化】Markdown 导出自动化（配合 Obsidian）：选好文件夹后自动导出，文件名带内容标题，图片和录音附件跟着走；删除笔记联动删除 Obsidian 里的文件，退场笔记移进归档夹",
+                        "【体验优化】其他 App 分享文字过来，静默存进随手记，不用打开界面",
+                        "【体验优化】提醒 / 闹钟铃声可换（系统铃声 + 内置声音包），新建提醒默认响不响铃可设置；删除 / 归档带提醒的便签会联动处理日历事件",
+                        "【体验优化】音量键新增「剪贴板笔记」动作：按一下把刚复制的内容存成笔记",
+                        "【体验优化】录音输入支持手机麦 / 耳机麦自动切换；录音胶囊配色黑色 / 蓝色可切换",
+                        "【体验优化】悬浮窗划走删除增加二次确认；随手记标签页切换带滑动动画",
+                        "【体验优化】图片预览新增「保存到相册」；调试模式可把全部运行日志存成文件",
+                        "【修复】修复音量键在部分手机上被系统拦截或乱调音量的几个问题，以及删除便签或同一便签重复设提醒后日历闹钟仍会响、滚动掉帧、转写文字跳动、清单勾选错位等一批小毛病",
+                      ],
+                    ),
                     _buildChangelogItem(
                       version: "v1.6.0",
                       date: "2026-10-27",
@@ -420,6 +463,25 @@ class _AboutPageState extends State<AboutPage> {
                   _exportLog,
                   busy: _isExportingLog,
                 ),
+                buildSettingsSwitchTile(
+                  context,
+                  title: Text(
+                    '调试模式（抓取全量日志）',
+                    style: TextStyle(fontSize: 15, color: ext.textPrimary),
+                  ),
+                  subtitle: Text(
+                    '排查问题时再开：开启后记录电脑 adb 能看到的本应用全部日志'
+                    '（含悬浮窗等各引擎与原生层），导出运行日志会一并打包；'
+                    '开启前的历史仅回填最近一小段，排查完记得关闭',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: ext.textSecondary,
+                      height: 1.4,
+                    ),
+                  ),
+                  value: _debugCaptureEnabled,
+                  onChanged: _debugCaptureBusy ? null : _toggleDebugCapture,
+                ),
                 const SizedBox(height: 8),
                 _buildTextBtn(
                   'App 下载地址（GitHub Releases）',
@@ -450,12 +512,46 @@ class _AboutPageState extends State<AboutPage> {
               ],
             ),
           ),
+          const SizedBox(height: 14),
+
+          const SettingsSectionTitle('GitHub 打不开时，这几处也能拿到安装包'),
+          SettingsCard(
+            child: SelectionArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildChannelLine(
+                    Icons.play_circle_outline,
+                    'B站：搜「声物记」，视频简介和评论区里都有下载链接',
+                  ),
+                  _buildChannelLine(
+                    Icons.article_outlined,
+                    '没装 B站：用浏览器搜「声物记」，进少数派那篇介绍帖的评论区也能找到',
+                  ),
+                  _buildChannelLine(
+                    Icons.edit_note_outlined,
+                    '开发者博客：这篇文章的评论区同样有链接，点下面的按钮直接打开',
+                  ),
+                  const SizedBox(height: 10),
+                  _buildTextBtn('开发者博客', Icons.public, _openDeveloperBlog),
+                  const SizedBox(height: 2),
+                  Text(
+                    _kDeveloperBlogUrl,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: ext.textHint,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  /// 更新日志单条目组件（原 settings_tab._buildChangelogItem 原样搬入）
   Widget _buildChangelogItem({
     required String version,
     required String date,
@@ -467,7 +563,6 @@ class _AboutPageState extends State<AboutPage> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 时间线竖线 + 圆点
           SizedBox(
             width: 24,
             child: Column(
@@ -491,7 +586,6 @@ class _AboutPageState extends State<AboutPage> {
             ),
           ),
           const SizedBox(width: 10),
-          // 内容区域
           Expanded(
             child: Padding(
               padding: EdgeInsets.only(bottom: isLast ? 0 : 12),
@@ -575,6 +669,30 @@ class _AboutPageState extends State<AboutPage> {
             )
           : Icon(icon, size: 16),
       label: Text(label, style: const TextStyle(fontSize: 13)),
+    );
+  }
+
+  Widget _buildChannelLine(IconData icon, String text) {
+    final ext = AppThemeExtension.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 16, color: ext.textSecondary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 13,
+                color: ext.textPrimary,
+                height: 1.6,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

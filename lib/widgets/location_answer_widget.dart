@@ -1,22 +1,11 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme_extension.dart';
 
-/// 物品位置查询答案展示
-///
-/// 在日记卡片底部独立显示，不修改笔记 content。
-///
-/// 三种显示状态：
-///   - matches.isEmpty → 灰色背景："❓ 没找到「itemName」"
-///   - matches.length == 1 → 浅青背景："📍 itemName → location"
-///   - matches.length >= 2 → 浅青背景："📍 itemName → location  +N"
-///     其中 N = matches.length - 1，点击 "+N" 调用 onViewMore
 class LocationAnswerWidget extends StatelessWidget {
   final String itemName;
 
-  /// 按 id 倒序的匹配列表（来自 DbHelper.searchItemsByName）
   final List<Map<String, dynamic>> matches;
 
-  /// 点击 "+N" 跳转到 ListTab 的回调
   final VoidCallback? onViewMore;
 
   const LocationAnswerWidget({
@@ -28,10 +17,8 @@ class LocationAnswerWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 读主题色槽（浅青背景 + 深青文字跟随主题）
     final ext = AppThemeExtension.of(context);
 
-    // 状态 1：无匹配
     if (matches.isEmpty) {
       return Container(
         width: double.infinity,
@@ -55,7 +42,6 @@ class LocationAnswerWidget extends StatelessWidget {
       );
     }
 
-    // 状态 2/3：有匹配，取最近的一条
     final firstMatch = matches.first;
     final location = firstMatch['location']?.toString() ?? '';
     final extraCount = matches.length - 1;
@@ -64,7 +50,7 @@ class LocationAnswerWidget extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: ext.positiveAccent, // 浅青背景，区别于笔记正文
+        color: ext.positiveAccent,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -86,7 +72,6 @@ class LocationAnswerWidget extends StatelessWidget {
               ),
             ),
           ),
-          // "+N" 标签：多于 1 条匹配时显示
           if (extraCount > 0)
             GestureDetector(
               onTap: onViewMore,

@@ -5,7 +5,7 @@
 使用 SQLite 通过 `sqflite` 包实现数据持久化。
 
 ### 数据库版本
-- **当前版本**: 18
+- **当前版本**: 24
 - **定义位置**: [lib/db_helper.dart](../lib/db_helper.dart)
 
 ## 数据表
@@ -31,7 +31,9 @@
 | audio_path | TEXT | 音频文件存储路径 |
 | duration | INTEGER | 音频时长（秒） |
 | is_archived | INTEGER | 归档标记（0=活跃, 1=已归档） |
+| archived_at | INTEGER | 归档时间毫秒（v24，2026-11-14：归档视图「按归档时间排序」用）。`archiveDiary` 写入、`restoreDiary` 清空、删除前快照与撤销恢复随行携带；NULL=升级前归档的存量行或远端归档合入的行（归档动作发生在对端，本机无从得知时间）——按归档时间排序时垫底、区内按 created_at DESC。**不进云同步载荷与备份 CSV**（设备本地元数据，同 exported_at 待遇） |
 | exported_at | TEXT | 增量导出时间戳，未导出为 NULL |
+| md_file_name | TEXT | 导出到 Obsidian 的实际 md 文件名（v23，2026-11-10：`日记_yyyy-MM-dd_正文前4字.md`，同日同标题撞名带 `-2` 后缀；NULL=未导出或升级前导出的旧秒级命名）。文件名由正文推导、正文后来改过就对不上，必须落库供归档/删除/取消归档按名找文件；不进云同步载荷与备份 CSV（设备本地导出状态，换机/换目录重导会重新生成） |
 | tag | TEXT | 标注（悬浮窗标注功能：'urgent'/'star'/'idea'，NULL=无标注），悬浮窗整卡换色 + 主 App 日记页小色点共用 |
 | sync_uuid | TEXT | 云同步全局唯一身份（v14，跨端合并键；content+created_at 自然键在合并时辅助去重） |
 | is_locked | INTEGER | 笔记锁定标记（v15，0/1；用户手动锁定，主 App/悬浮窗/局域网服务全链路打码 + 设备凭据认证后可看。锁定状态随新插入行跨端传播；2026-10-24 日记进云同步 v2 后，已有行的加/解锁也随 `updated_at` LWW 传播。2026-10-08 起加锁前置检查：设备未设锁屏密码（isDeviceSecure）时不允许锁定，弹引导跳系统安全设置页；2026-10-21 起设置页新增加锁功能总开关 prefs `note_lock_enabled`（默认开），关闭时本列标记原样保留、仅展示/认证层按未加锁处理，重新开启恢复保护，详见 @floating-window.md「笔记锁定」小节） |
@@ -128,9 +130,12 @@
 - `reorderActiveDiaries(orderedActiveIds)` - 活跃区重排（v16；悬浮窗长按拖动排序的唯一写入入口）：事务内把活跃区 sort_order 规范重写为 0..n-1（按传入顺序），漏网活跃行（如重排期间新增）按 created_at DESC 续排尾部，归档行恒不动；写完 bump 云同步数据版本（DiarySyncBridge.bump 由调用方做）
 
 #### 导出相关
-- `markDiaryExported(id)` - 标记日记已导出
+- `markDiaryExported(id, {fileName})` - 标记日记已导出（fileName = 实际写出的 md 文件名，落 `md_file_name` 供退场搬移按名找文件）
 - `queryUnexportedDiaries()` - 查询未导出且未归档的日记
-- `clearAllExportState()` - 清除所有导出标记
+- `clearAllExportState()` - 清除所有导出标记（连 `md_file_name` 一起清，重新导出按新规则生成）
+- `onDiaryContentChanged` 静态钩子（2026-11-09，2026-11-11 扩展到悬浮窗）- `insertDiary`/`updateDiary` 成功后 fire-and-forget 触发；静态字段按 isolate 各一份，主 App 组合根（main.dart）与 overlayMain **各挂一份** `DiaryMarkdownExporter.exportPending(silent: true)`，实现「存一条导一条」。SAF 通道同样双挂（MainActivity 的 `com.shengwuji.app/app` + 无障碍 Service 的 `com.shengwuji.app/accessibility_overlay`，执行体同为 SafAccessHelper），所以浮窗写库也立即写出 md；主 App 回前台/打开随手记/切日记 tab 时再补一轮（覆盖浮窗 engine 被销毁/写失败/历史积压）。默认 null = 无钩子
+- 导出服务 `lib/utils/diary_markdown_export.dart`（2026-11-09）：手动按钮与自动导出同一份增量导出逻辑；prefs key `diary_export_dir_uri`（沿用既有 key）/ `diary_md_auto_export`（缺省 true）/ `diary_md_export_audio`（缺省 false，管录音**和图片**）。附件（开关开时）复制到导出目录并写相对链接：目录跟随 Obsidian `.obsidian/app.json` 的 `attachmentFolderPath`（导出目录=库根时可读到；`/`或读不到→「声物记附件/」，`./same`→md 同目录，专用目录→`附件目录/`），录音在 `…/录音` 子夹、图片在 `…/图片` 子夹；图片两路来源——本机截图（diary.image_path，文件名原样）+ 电脑端多图（diary_images 按 sync_uuid 查，导出名 `sha前8位_原名` 防跨设备撞名，导出与退场搬移共用 `_collectImageSources` 保证名字对得上）；md 末尾 `🔊 [录音](相对路径)` + `![图片](相对路径)` 段；SAF 读/写子目录走 `safReadText`/`safWrite`/`safReadBinary`（执行体 `SafAccessHelper.kt`，主 App 与悬浮窗 engine 各注册一份）；md 文件名 `日记_yyyy-MM-dd_正文前4字.md`（2026-11-10 起，日期只到天，标题剔标点/空白/emoji，纯标点回退纯日期；同日同标题撞名顺延 `-2`，实际名字落 `diary.md_file_name`，退场搬移按它找文件）
+- 删除/归档退场移入 Obsidian 归档夹（2026-11-09，替换同日早先的「删除联动真删」方案）：三个静态钩子 `onDiaryDeleted`（deleteDiary 真删成功后，带删除前快照 is_archived/created_at/audio_path/image_path/sync_uuid 与撤销窗口标志）、`onDiaryArchived`（archiveDiary 后）、`onDiaryUnarchived`（restoreDiary 后）。语义（用户拍板）：声物记管声物记、Obsidian 收留历史——归档/删除（无论直接删还是先归档再删）一律把 md+录音+图片搬进导出目录的「声物记归档」夹（自包含，清空夹子=彻底清掉不留孤儿附件），frontmatter 标记 `声物记: 已归档/已删除` 区分；开关 `diary_md_move_on_exit`（缺省 true，无不可逆操作）。搬移读原文件改写（保 Obsidian 端手改）、读不到时从数据库重新生成兜底；归档区删除=夹内原位改标记；取消归档=夹内副本搬回根目录（链接改回附件目录）+夹内副本清掉；wav 搬移读导出位置字节（safReadBinary）不读本地源文件（删除流程会并发删它）。悬浮窗滑动删除撤销窗口期（deleteLinkedCalendarEvent=false）与搬移失败（悬浮窗 engine 未挂退场钩子）入待办 `diary_md_exit_pending`（按 created_at 去重、上限 200），主 App 启动/下次真删时清算：行还在=撤回了放弃，行没了才搬（自愈）。SAF 能力：safReadText/safWrite/safDelete/safReadBinary（SafAccessHelper.kt）
 
 #### 批量与清理
 - `batchInsertDiaries(diaries)` - 批量插入日记
@@ -176,13 +181,18 @@
 | v16 → v17 | diary 表添加 `image_path` 字段 | 悬浮窗卡片截图附件（详见 @docs/architecture/floating-window.md「卡片截图附件」）。升级事务只做 DDL（v14 事故教训），存量行默认 NULL 无需回填；图片文件落 `docs/diary_images/`，不进备份，2026-10-24 起支持手机 → 电脑云同步 |
 | v17 → v18 | 新增 `diary_images` 表 | 电脑端多图同步到手机（详见 @docs/architecture/cloud-sync.md「截图附件同步」）：`(note_uuid, device_id, sha256)` 联合唯一 + `position` 排序；升级事务只做 DDL + 索引，存量无需回填。`getDiaries` 增算 `image_count` / `primary_image_path`，主 App 与悬浮窗共用。⚠️ 关联键必须是 `diary.sync_uuid`（本地 id 在删除撤销后会变）；`deleteDiary` 刻意不级联删本表，失效行统一由云同步裁剪 |
 | v18 → v19 | diary 添加 `updated_at` + 新增 `sync_note_meta` 表 | 日记接入云同步 v2（编辑/删除跨端传播，详见 @docs/architecture/cloud-sync.md「v2 编辑与删除同步」）。升级事务只做 DDL + 建表（v14 事故教训），`updated_at` 存量回填（取 `created_at` 毫秒瞬时，幂等）在首开成功后执行；配套 `_ensureV19Schema` 每次开库 PRAGMA 自愈。`sync_note_meta` 透传电脑端 tags/attachments/extras + 基线哈希，是「手机回写不抹掉电脑端富字段」的唯一通道——新增电脑端独有字段必须经本表透传 |
+| v19 → v20 | diary 添加 `asr_source` / `asr_pending` / `asr_attempts` / `local_text` 4 列 | 在线语音识别升级链路（本地先出结果、在线结果回来后原地替换、失败打标记进补跑队列）。PRAGMA 逐列检查版 `_ensureV20Schema`（升级中断/版本号污染也以实际表结构为准）。存量行默认值无需回填 |
+| v20 → v21 | diary 表添加 `is_pinned` 字段 | 悬浮窗收起胶囊置顶（详见 @docs/architecture/floating-window.md「置顶」）：1=置顶，置顶区恒排普通区之前，区内沿用 sort_order（两段独立序列，整区重排时按显示顺序统一重编号）。置顶/归档/取消置顶语义见 `DbHelper.setDiaryPinned` 注释；存量行默认 0 无需回填，配套 `_ensurePinnedSchema` PRAGMA 自愈。备份 CSV 追加第 9 列「置顶」；云同步 V2Note/DiaryPayload 带 pinned 编解码宽容（payloadHash 两端同位插入——电脑端 shengwuji_desktop 同步改，两端指纹常量互相锁死在对方测试里） |
+| v21 → v22 | diary 表添加 `calendar_event_id` 字段 | 日历事件回收联动（2026-11-08，删除/归档便签联动系统日历）：创建日历提醒成功后回填原生返回的事件 ID，删除便签 → 原生 `deleteCalendarEvent` 删事件+取消响铃闹钟；归档便签 → 原生 `completeCalendarEvent` 事件保留转 ✅ 已完成形态（删 Reminders 行到点不再提醒 + 取消闹钟 + 标题加前缀 + HAS_ALARM 置 0），恢复归档不回填提醒。挂钩在 `DbHelper.deleteDiary`/`archiveDiary`（所有删除入口汇聚处；云同步远端删行走 applySyncV2Notes 不触发——事件 ID 是设备本地值跨端无意义）。⚠️ 本列**不进云同步载荷、不进备份 CSV、不 bump updated_at**（设备本地元数据）；存量行/同步导入行恒 NULL（升级前创建的提醒无法定位事件，联动只对新创建的生效）。配套 `_ensureCalendarEventIdSchema` PRAGMA 自愈；悬浮窗引擎的日历通道由 `CalendarEventActions.channelName` 在 overlayMain 切到无障碍 Service 通道 |
+| v22 → v23 | diary 表添加 `md_file_name` 字段 | Markdown 导出文件名（2026-11-10 用户要求：文件名从纯时间戳改为「日期到天 + 正文前 4 个字」，如 `日记_2026-11-09_买了鸡蛋.md`；纯标点/空内容回退 `日记_2026-11-09.md`，同日同标题撞名顺延 `-2`）。文件名由正文推导，正文后来改过就对不上 → 落库供 `onDiaryArchived`/`onDiaryDeleted`/`onDiaryUnarchived` 按名找文件；删除前快照与撤销恢复携带本列，待办清单条目加 `n` 字段。存量行 NULL（升级前导出的旧版 `日记_yyyy-MM-dd_HH-mm-ss.md`，搬移侧回退旧命名）。配套 `_ensureMdFileNameSchema` PRAGMA 自愈 |
+| v23 → v24 | diary 表添加 `archived_at` 字段 | 归档时间毫秒（2026-11-14 用户要求：归档视图固定按归档时间排序、最新归档在最上——回收站类视图统一按入档时刻，先做的与按创建时间互换的切换同日简化掉；`getDiaries(sortByArchivedAt:)` 口径 = `archived_at DESC`，NULL 垫底按 created_at DESC）。`archiveDiary` 写入 / `restoreDiary` 清空 / 删除前快照与撤销恢复携带。不进云同步载荷与备份 CSV（设备本地元数据）；存量归档行与远端归档合入行 NULL 垫底。配套 `_ensureArchivedAtSchema` PRAGMA 自愈 |
 
 ### 表结构自愈（版本号不可信）
 
 `user_version` 在 Android 上由 sqflite 单独写出（不在建库/升级事务里），事务失败回滚后版本号仍可能已落盘。因此每次开库都按**实际表结构**自愈、不信任版本号，分两层（`_openDbOnce` 内顺序不可换——列级 ALTER 依赖表存在）：
 
 1. **缺表自愈** `_ensureCoreTables`：查 `sqlite_master`，缺哪张就按 `_coreTables` 建哪张。`_coreTables` 是全部内置表 DDL 的唯一真值，`onCreate` 也走同一份（全部 `CREATE TABLE IF NOT EXISTS`，重复执行是空操作）。若连 `diary` 都缺 → 原库没有任何日记行，等价新装库，补回 9 条内置说明卡；日志会打「🔧 自愈：库缺表 …（user_version=…）」便于事后定位。
-2. **缺列自愈**：`_ensureSyncSchema`（v14 sync_uuid）→ `_ensureSortOrderSchema`（v16 sort_order）→ `_ensureDiaryImagesSchema`（v18 表）→ `_ensureV19Schema`（updated_at + sync_note_meta），之后才是三组存量回填（sync_uuid / sort_order / updated_at）。
+2. **缺列自愈**：`_ensureSyncSchema`（v14 sync_uuid）→ `_ensureSortOrderSchema`（v16 sort_order）→ `_ensureDiaryImagesSchema`（v18 表）→ `_ensureV19Schema`（updated_at + sync_note_meta）→ `_ensureV20Schema`（asr_* / local_text）→ `_ensurePinnedSchema`（v21 is_pinned）→ `_ensureCalendarEventIdSchema`（v22 calendar_event_id）→ `_ensureMdFileNameSchema`（v23 md_file_name）→ `_ensureArchivedAtSchema`（v24 archived_at），之后才是三组存量回填（sync_uuid / sort_order / updated_at）。
 
 > 2026-10-27 事故（模拟器首启，adb 取库确认）：新建库时 onCreate 全部跑完，但 sqflite 侧 `COMMIT` 报 `Cannot perform this operation because there is no current transaction` 失败并关闭连接；版本号已独立写成 19，于是留下「版本=19 但零张表」的空库。重试打开跳过 onCreate，旧的列级自愈只会在 ALTER 上报 no such table，唯一直写 DDL 的 `diary_images` 反而建成 —— 「有 diary_images、没有 diary」，随手记每条查询都失败、页面永远停在加载中。缺表自愈就是这次事故的补救点。
 

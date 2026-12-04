@@ -7,11 +7,6 @@ import '../utils/recents_visibility.dart';
 import '../utils/tab_visibility.dart';
 import 'settings_widgets.dart';
 
-/// 「眼不见为净」二级页（2026-10-22）
-///
-/// 把原一级页「功能页面」两个 Tab 隐藏开关与「后台隐藏（防误杀）」聚合到
-/// 一处：前者重启生效（main.dart main() 预读同一组 prefs key），后者写
-/// prefs 即真值源并经 [RecentsVisibility] 通道实时生效。
 class VisibilitySettingsPage extends StatefulWidget {
   const VisibilitySettingsPage({super.key});
 

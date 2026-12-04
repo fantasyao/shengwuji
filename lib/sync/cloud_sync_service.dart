@@ -85,8 +85,7 @@ class CloudSyncConfig {
       serverUrl: prefs.getString(kServerUrl) ?? '',
       account: prefs.getString(kAccount) ?? '',
       password: password,
-      remotePath:
-          prefs.getString(kRemotePath) ?? defaultRemotePath,
+      remotePath: prefs.getString(kRemotePath) ?? defaultRemotePath,
       syncAudio: prefs.getBool(kSyncAudio) ?? false,
     );
   }
@@ -150,17 +149,12 @@ class CloudSyncConfig {
     final t = lastSync.$1;
     final when =
         '${t.month}月${t.day}日 ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-    return hasPending
-        ? '有新数据待同步 · 上次同步：$when'
-        : '$when · ${lastSync.$2}';
+    return hasPending ? '有新数据待同步 · 上次同步：$when' : '$when · ${lastSync.$2}';
   }
 
   static Future<void> recordLastSync(String summary) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      kLastSyncAt,
-      DateTime.now().toIso8601String(),
-    );
+    await prefs.setString(kLastSyncAt, DateTime.now().toIso8601String());
     await prefs.setString(kLastSyncSummary, summary);
   }
 }
@@ -249,7 +243,10 @@ class CloudSyncService {
         return CloudSyncResult(ok: false, message: msg);
       }
       await _writeManifest(
-        lock: SyncLock(deviceId: myDevice, at: DateTime.now().toIso8601String()),
+        lock: SyncLock(
+          deviceId: myDevice,
+          at: DateTime.now().toIso8601String(),
+        ),
         deviceId: myDevice,
         counts: manifest?.counts ?? const {},
         previous: manifest?.raw,
@@ -275,11 +272,13 @@ class CloudSyncService {
       }
 
       // 物品：v1 新增并集（v2 items 尚未落地，边界见架构文档）
-      stats.addAll(await mergeDownloadedText(
-        remoteDiary: const [],
-        remoteItems: remoteItems,
-        tombstones: tombstones,
-      ));
+      stats.addAll(
+        await mergeDownloadedText(
+          remoteDiary: const [],
+          remoteItems: remoteItems,
+          tombstones: tombstones,
+        ),
+      );
       final v2Merged = await mergeLocalDiariesV2(
         remoteDiary: remoteDiary,
         remoteNotes: remoteV2Notes,
@@ -410,11 +409,7 @@ class CloudSyncService {
 
       // 截图附件：image_index.json + v2/assets/（电脑端内容寻址资产目录），
       // 手机 → 电脑单向；内部失败只记提示，不拖垮文本同步
-      await _syncImages(
-        myDevice: myDevice,
-        diaryRows: upDiary,
-        stats: stats,
-      );
+      await _syncImages(myDevice: myDevice, diaryRows: upDiary, stats: stats);
 
       // 4. 解锁 + 记录清单 + 快照「已同步数据版本」（入口行待同步检测基线：
       //    必须在全部合并/上传完成后快照，之后用户再改数据才会重新出现待同步）
@@ -433,7 +428,9 @@ class CloudSyncService {
       await CloudSyncDataVersion.markSynced();
 
       final summary = stats.isEmpty ? '云端与本地一致，无新数据' : stats.join('，');
-      log('[云同步] 完成：$summary（上传 日记${upDiary.length}/物品${upItems.length}/修正对${upPairs.length}/热词${countHotwordRules(upHotwords)}）');
+      log(
+        '[云同步] 完成：$summary（上传 日记${upDiary.length}/物品${upItems.length}/修正对${upPairs.length}/热词${countHotwordRules(upHotwords)}）',
+      );
       await CloudSyncConfig.recordLastSync(summary);
       return CloudSyncResult(ok: true, message: '同步完成', details: stats);
     } catch (e, st) {
@@ -602,7 +599,10 @@ class CloudSyncService {
     final v1Imports = planDiaryInserts(
       localRows: localRows,
       remoteEntries: remoteDiary,
-      tombstones: {...localTombstones.keys, ...remoteTombstones.tombstones.keys},
+      tombstones: {
+        ...localTombstones.keys,
+        ...remoteTombstones.tombstones.keys,
+      },
     );
     final importedNotes = <V2Note>[];
     for (final entry in v1Imports) {
@@ -713,6 +713,7 @@ class CloudSyncService {
       mark: entry.tag,
       archived: entry.isArchived,
       locked: entry.isLocked,
+      pinned: entry.isPinned,
       sortOrder: entry.sortOrder,
       attachments: [
         if (audioName != null && isSafeAudioName(audioName))
@@ -721,9 +722,7 @@ class CloudSyncService {
             kind: 'audio',
             origin: 'download',
             name: audioName,
-            durationMs: entry.duration == null
-                ? null
-                : entry.duration! * 1000,
+            durationMs: entry.duration == null ? null : entry.duration! * 1000,
           ),
       ],
     );
@@ -745,8 +744,7 @@ class CloudSyncService {
     }
     // duration 只随录音附件有意义：无音频时 0 与 null 等价，避免老数据
     // （内置说明卡片 duration=0）每次同步都被判成变更
-    if ((local['duration'] as int? ?? 0) !=
-        (patch['duration'] as int? ?? 0)) {
+    if ((local['duration'] as int? ?? 0) != (patch['duration'] as int? ?? 0)) {
       return true;
     }
     if ((local['is_archived'] as int? ?? 0) !=
@@ -755,6 +753,10 @@ class CloudSyncService {
     }
     if ((local['is_locked'] as int? ?? 0) !=
         (patch['is_locked'] as int? ?? 0)) {
+      return true;
+    }
+    if ((local['is_pinned'] as int? ?? 0) !=
+        (patch['is_pinned'] as int? ?? 0)) {
       return true;
     }
     if ((local['tag'] as String?) != (patch['tag'] as String?)) return true;
@@ -1011,7 +1013,9 @@ class CloudSyncService {
       var msg = '上传录音 $done 条';
       if (overflow > 0) msg += '，还有 $overflow 条待下次同步';
       stats.add(msg);
-      log('[云同步] 录音上传：done=$done overflow=$overflow index=${uploadedIndex.length}');
+      log(
+        '[云同步] 录音上传：done=$done overflow=$overflow index=${uploadedIndex.length}',
+      );
     } catch (e, st) {
       log('[云同步] ⚠️ 录音上传失败（不影响文本同步）：$e\n$st');
       try {
@@ -1131,8 +1135,11 @@ class CloudSyncService {
       if (rawV2Manifest != null && rawV2Manifest.trim().isNotEmpty) {
         try {
           final decoded = jsonDecode(rawV2Manifest);
-          final minReader = decoded is Map ? decoded['min_reader_version'] : null;
-          if (minReader is num && minReader.toInt() > kImageSyncProtocolVersion) {
+          final minReader = decoded is Map
+              ? decoded['min_reader_version']
+              : null;
+          if (minReader is num &&
+              minReader.toInt() > kImageSyncProtocolVersion) {
             log('[云同步] 远端要求协议 v${minReader.toInt()}，跳过截图同步');
             stats.add('云端同步协议版本较高，本次未同步截图');
             return;
@@ -1222,7 +1229,8 @@ class CloudSyncService {
         final fileOk =
             path != null && path.isNotEmpty && File(path).existsSync();
         final noteLocal = localUuids.contains(note);
-        final drop = (noteLocal && !mergedKeys.contains(key)) ||
+        final drop =
+            (noteLocal && !mergedKeys.contains(key)) ||
             (!noteLocal && tombstones.contains(note));
         if (drop) {
           await dbHelper.deleteDiaryImageRow(row['id'] as int);

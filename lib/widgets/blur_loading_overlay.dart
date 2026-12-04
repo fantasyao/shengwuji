@@ -2,15 +2,11 @@ import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
-/// 全局高斯模糊Loading遮罩组件
-///
-/// 使用BackdropFilter实现优雅的"毛玻璃"效果，覆盖整个屏幕（包括bottomNavigationBar）
 class BlurLoadingOverlay extends StatelessWidget {
   final String? message;
 
   const BlurLoadingOverlay({super.key, this.message});
 
-  /// 预定义的随机文案列表
   static const List<String> _loadingMessages = [
     "初始化识别引擎...",
     "日记引擎准备中...",
@@ -21,7 +17,6 @@ class BlurLoadingOverlay extends StatelessWidget {
     "优化识别参数...",
   ];
 
-  /// 获取随机文案
   static String getRandomMessage() {
     final random = Random();
     return _loadingMessages[random.nextInt(_loadingMessages.length)];
@@ -40,20 +35,15 @@ class BlurLoadingOverlay extends StatelessWidget {
         color: Colors.transparent,
         child: Stack(
           children: [
-            // 1. 背景模糊层
             BackdropFilter(
               filter: ui.ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-              child: Container(
-                color: Colors.white.withValues(alpha: 0.3), // 轻微白色遮罩，提升性能和视觉效果
-              ),
+              child: Container(color: Colors.white.withValues(alpha: 0.3)),
             ),
 
-            // 2. 前景内容层
             Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // 半透明App图标
                   Opacity(
                     opacity: 0.6,
                     child: Image.asset(
@@ -61,7 +51,6 @@ class BlurLoadingOverlay extends StatelessWidget {
                       width: 120,
                       height: 120,
                       errorBuilder: (context, error, stackTrace) {
-                        // 图标加载失败时的fallback
                         return const Icon(
                           Icons.apps,
                           size: 120,
@@ -72,7 +61,6 @@ class BlurLoadingOverlay extends StatelessWidget {
                   ),
                   const SizedBox(height: 32),
 
-                  // 随机文案
                   Text(
                     displayMessage,
                     style: const TextStyle(
@@ -84,7 +72,6 @@ class BlurLoadingOverlay extends StatelessWidget {
 
                   const SizedBox(height: 16),
 
-                  // 静态沙漏图标（替代转圈动画，避免CPU抢占卡顿）
                   Icon(
                     Icons.hourglass_empty,
                     size: 32,

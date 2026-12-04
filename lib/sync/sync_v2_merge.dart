@@ -2,15 +2,6 @@ import 'package:uuid/uuid.dart';
 
 import 'sync_v2.dart';
 
-/// v2 笔记三方合并（纯函数，无 IO，单测覆盖 test/sync_v2_test.dart）。
-///
-/// 与电脑端 `SyncMerger` 同一套规则：
-/// - 墓碑优先于内容；`updated_at > deleted_at` 的编辑允许复活
-/// - 有基线哈希时判断「谁改过」：只有一方改过 → 改的一方赢，不产生冲突
-/// - 双方都改过 → LWW；时间相差 ≤5 分钟时给输家生成冲突副本（只在
-///   输家设备本地生成一次，避免两台设备各建一条）
-/// - 平局用载荷哈希字典序做确定性裁决，所有设备算出的赢家一致
-
 class V2MergeInput {
   const V2MergeInput({
     required this.localNotes,
@@ -26,7 +17,6 @@ class V2MergeInput {
   final List<V2Note> remoteNotes;
   final Map<String, V2Tombstone> remoteTombstones;
 
-  /// uuid → 上次成功同步时的载荷哈希
   final Map<String, String> bases;
   final int nowMs;
 }
@@ -75,7 +65,6 @@ V2MergeOutput mergeV2Notes(V2MergeInput input, {Uuid? uuid}) {
     final note = notes[tombstone.uuid];
     if (note == null) continue;
     if (note.updatedAtMs > tombstone.deletedAtMs) {
-      // 墓碑之后有过编辑 → 删除后重建，允许复活
       tombstones.remove(tombstone.uuid);
       if (remoteTombstoneUuids.contains(tombstone.uuid)) resurrected++;
       continue;
@@ -112,11 +101,7 @@ V2MergeOutput mergeV2Notes(V2MergeInput input, {Uuid? uuid}) {
     );
     if (decision.remoteWins) {
       if (decision.conflict) {
-        final copy = _conflictCopy(
-          local,
-          uuidGen: uuidGen,
-          nowMs: input.nowMs,
-        );
+        final copy = _conflictCopy(local, uuidGen: uuidGen, nowMs: input.nowMs);
         notes[copy.uuid] = copy;
         conflictCopies++;
       }
@@ -125,7 +110,6 @@ V2MergeOutput mergeV2Notes(V2MergeInput input, {Uuid? uuid}) {
     } else if (decision.changed) {
       keptLocal++;
     }
-    // 双方同时存在时不应保留墓碑（防御异常输入）
     tombstones.remove(remote.uuid);
   }
 
@@ -163,14 +147,11 @@ _V2Decision _resolve({
       return const _V2Decision(remoteWins: true, changed: true);
     }
     if (!localChanged && !remoteChanged) {
-      // 基线相同但载荷不同，说明基线本身不可靠：按时间裁决
       return _lww(local: local, remote: remote, mayConflict: false);
     }
     return _lww(local: local, remote: remote, mayConflict: true);
   }
 
-  // 没有基线（首次同步/状态丢失）：只按 LWW，不生成冲突副本，避免把
-  // 存量数据差异误判成冲突
   return _lww(local: local, remote: remote, mayConflict: false);
 }
 
@@ -182,7 +163,6 @@ _V2Decision _lww({
   var remoteWins = remote.updatedAtMs > local.updatedAtMs;
   var tie = false;
   if (remote.updatedAtMs == local.updatedAtMs) {
-    // 平局用载荷哈希做确定性裁决，所有设备算出的赢家一致
     remoteWins = remote.payloadHash.compareTo(local.payloadHash) < 0;
     tie = true;
   }
@@ -219,6 +199,7 @@ V2Note _conflictCopy(
     mark: loser.mark,
     archived: false,
     locked: loser.locked,
+    pinned: loser.pinned,
     sortOrder: loser.sortOrder,
     rev: 1,
     tags: loser.tags,

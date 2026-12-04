@@ -52,19 +52,19 @@ body:has(.slide:target) .slide:target{display:block}
 /* ═══════════ 文案区 ═══════════ */
 .copy{position:absolute;z-index:3}
 .step{
-  display:inline-flex;align-items:center;gap:8px;padding:7px 16px;border-radius:999px;
-  font-size:15px;letter-spacing:.08em;color:var(--teal-dark);
+  display:inline-flex;align-items:center;gap:8px;padding:8px 18px;border-radius:999px;
+  font-size:20px;letter-spacing:.08em;color:var(--teal-dark);
   background:rgba(0,150,136,.10);border:1px solid rgba(0,150,136,.22);
 }
-.step .ic{width:15px;height:15px}
+.step .ic{width:20px;height:20px}
 h1{
-  font-size:56px;line-height:1.34;color:var(--ink);font-weight:700;letter-spacing:.01em;
-  margin-top:20px;
+  font-size:56px;line-height:1.30;color:var(--ink);font-weight:700;letter-spacing:.01em;
+  margin-top:16px;
 }
-.copy.cover h1{font-size:64px;line-height:1.30}
-.lead{font-size:23px;line-height:1.78;color:var(--body);margin-top:20px;letter-spacing:.005em}
+.copy.cover h1{font-size:68px;line-height:1.24}
+.lead{font-size:33px;line-height:1.6;color:var(--body);margin-top:15px;letter-spacing:.005em;text-wrap:pretty}
 .hl{color:var(--teal-dark);font-weight:700;background:linear-gradient(180deg,transparent 60%,rgba(0,150,136,.20) 60%);border-radius:3px;padding:0 2px}
-.small{font-size:16px;line-height:1.7;color:var(--muted);margin-top:16px}
+.small{font-size:22px;line-height:1.6;color:var(--muted);margin-top:14px}
 .brand{position:absolute;left:62px;top:52px;display:flex;align-items:center;gap:12px;z-index:3}
 .brand .logo{
   width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:#fff;
@@ -78,35 +78,35 @@ h1{
 .pageno{position:absolute;right:420px;bottom:30px;font-size:15px;color:#9DB6B0;letter-spacing:.12em;z-index:3}
 
 /* 封面卖点 */
-.feats{list-style:none;margin-top:26px;display:flex;flex-direction:column;gap:13px}
-.feats li{display:flex;align-items:center;gap:12px;font-size:20px;color:#2F5751}
+.feats{list-style:none;margin-top:20px;display:flex;flex-direction:column;gap:13px}
+.feats li{display:flex;align-items:center;gap:14px;font-size:26px;color:#2F5751}
 .feats .fi{
-  width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:var(--teal-dark);
+  width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--teal-dark);
   background:rgba(0,150,136,.12);border:1px solid rgba(0,150,136,.16);
 }
-.feats .fi .ic{width:17px;height:17px}
+.feats .fi .ic{width:21px;height:21px}
 
 /* 强调卡 */
 .notecard{
-  margin-top:20px;padding:15px 18px;border-radius:14px;font-size:16px;line-height:1.75;color:#2F6B62;
+  margin-top:14px;padding:15px 18px;border-radius:14px;font-size:22px;line-height:1.6;color:#2F6B62;
   background:rgba(0,150,136,.09);border:1px solid rgba(0,150,136,.16);
 }
 .notecard b{color:var(--teal-dark)}
 
 /* chips */
-.chips{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.chips{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
 .chips span{
-  font-size:15px;color:#46726B;padding:6px 13px;border-radius:999px;
+  font-size:20px;color:#46726B;padding:7px 15px;border-radius:999px;
   background:rgba(255,255,255,.72);border:1px solid rgba(0,150,136,.18);
 }
 .chips span b{color:var(--teal-dark);font-weight:700}
 
 /* 步骤 */
-.steps{margin-top:22px;display:flex;flex-direction:column;gap:12px}
-.steps .s{display:flex;align-items:center;gap:13px;font-size:18px;color:#33574F}
+.steps{margin-top:16px;display:flex;flex-direction:column;gap:11px}
+.steps .s{display:flex;align-items:center;gap:14px;font-size:24px;color:#33574F}
 .steps .n{
-  width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;
-  font-size:14px;font-weight:700;color:#fff;background:linear-gradient(150deg,#12B5A4,#00897B);
+  width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;
+  font-size:18px;font-weight:700;color:#fff;background:linear-gradient(150deg,#12B5A4,#00897B);
   box-shadow:0 3px 8px rgba(0,137,123,.32);
 }
 
@@ -498,10 +498,10 @@ h1{
     <div class="brandname">声物记<em>离线语音随手记</em></div>
   </div>
 
-  <div class="copy cover" style="left:64px;top:150px;width:520px">
+  <div class="copy cover" style="left:64px;top:140px;width:520px">
     <span class="step"><svg class="ic"><use href="#i-shield"/></svg>离线语音 · 全本地识别</span>
     <h1>说一句话，<br>就记下来了</h1>
-    <p class="lead">长按开口，松开成文。找东西、记灵感、存链接，都在这一块随手可及的小屏里。</p>
+    <p class="lead">长按开口，松开成文。找东西、记灵感、存链接，一句话就记好。</p>
     <ul class="feats">
       <li><span class="fi"><svg class="ic"><use href="#i-unfold-more"/></svg></span>悬浮窗随手记，不打断正在用的 app</li>
       <li><span class="fi"><svg class="ic"><use href="#i-sync"/></svg></span>手机和电脑，WebDAV 双向同步</li>
@@ -604,10 +604,10 @@ h1{
 
   <div class="copy" style="left:64px;top:74px;width:322px">
     <span class="step"><svg class="ic"><use href="#i-sync"/></svg>01 · 电脑端</span>
-    <h1 style="font-size:52px">手机和电脑<br>双向同步</h1>
-    <p class="lead" style="font-size:21px">用 WebDAV 云盘做中转。手机上说的每句话，电脑打开就能看；电脑上改一条、删一条，手机下拉刷新也跟着变。</p>
-    <div class="notecard" style="font-size:14.5px;line-height:1.7">
-      文字、标注、<b>截图附件</b>都会同步；<br>锁定笔记在电脑端默认打码。
+    <h1 style="font-size:56px">手机和电脑<br>双向同步</h1>
+    <p class="lead" style="font-size:31px">用 WebDAV 云盘做中转。手机上说过的话，电脑打开就能看；电脑上改一条、删一条，手机刷新也跟着变。</p>
+    <div class="notecard" style="font-size:20px;line-height:1.6">
+      文字、标注、<b>截图</b>都能同步；<br>锁定笔记在电脑端默认打码。
     </div>
   </div>
 
@@ -727,8 +727,8 @@ h1{
 
   <div class="copy" style="left:64px;top:76px;width:486px">
     <span class="step"><svg class="ic"><use href="#i-camera"/></svg>02 · 悬浮窗</span>
-    <h1 style="font-size:52px">长按复制按钮<br>画面存成附件</h1>
-    <p class="lead" style="font-size:21px">悬浮窗里长按卡片上的复制按钮，当前画面直接截下来，存成这条笔记的截图附件。文字和截图一起留着。</p>
+    <h1 style="font-size:56px">长按复制按钮<br>画面存成附件</h1>
+    <p class="lead" style="font-size:31px">悬浮窗里长按卡片上的复制按钮，当前画面直接截下来，存成这条笔记的截图附件。</p>
     <div class="chips">
       <span><b>Android 11+</b></span>
       <span>可设置「截完自动展开卡片」</span>
@@ -736,7 +736,7 @@ h1{
   </div>
 
   <!-- 附件预览 -->
-  <div class="attach" style="left:64px;top:500px;width:498px">
+  <div class="attach" style="left:64px;top:528px;width:498px">
     <div class="thumb">
       <div class="tb"></div>
       <div class="tl w80"></div>
@@ -841,8 +841,8 @@ h1{
 
   <div class="copy" style="left:64px;top:76px;width:486px">
     <span class="step"><svg class="ic"><use href="#i-paste"/></svg>03 · 剪贴板</span>
-    <h1 style="font-size:52px">在别处复制<br>一键存成笔记</h1>
-    <p class="lead" style="font-size:21px">不用切回来粘贴。点悬浮窗工具条上的剪贴板按钮，系统剪贴板里最新那段文字，直接落成一条随手记。</p>
+    <h1 style="font-size:56px">在别处复制<br>一键存成笔记</h1>
+    <p class="lead" style="font-size:31px">不用切回来粘贴。点悬浮窗工具条上的剪贴板按钮，剪贴板里最新那段文字直接落成一条随手记。</p>
     <div class="steps">
       <div class="s"><span class="n">1</span>在任意 app 里复制一段文字</div>
       <div class="s"><span class="n">2</span>点悬浮窗的「剪贴板」按钮</div>
@@ -937,23 +937,23 @@ h1{
 <section class="slide" id="s5">
   <div class="orb o1"></div><div class="orb o2"></div>
 
-  <div class="copy" style="left:64px;top:76px;width:500px">
+  <div class="copy" style="left:64px;top:76px;width:540px">
     <span class="step"><svg class="ic"><use href="#i-link"/></svg>04 · 正文链接</span>
-    <h1 style="font-size:52px">网址会变蓝<br>点一下就打开</h1>
-    <p class="lead" style="font-size:21px">正文里的 http / https 链接自动识别，蓝色下划线标出来，点一下就用系统浏览器打开。时间提醒仍是蓝色高亮，两者互不干扰。</p>
+    <h1 style="font-size:56px">网址会变蓝<br>点一下就打开</h1>
+    <p class="lead" style="font-size:31px">正文里的 http / https 网址自动变蓝，点一下就用系统浏览器打开。</p>
     <div class="chips">
       <span>随手记</span><span>悬浮窗</span><span>时间高亮不冲突</span>
     </div>
   </div>
 
   <!-- 放大卡片 -->
-  <div class="floatcard" style="left:64px;top:460px;width:498px">
+  <div class="floatcard" style="left:64px;top:474px;width:498px">
     <div class="fh"><span class="dot" style="background:#AE82E4"></span>2026-10-28 09:52<span style="margin-left:auto;color:#B4C7C3">灵感</span></div>
     <div class="ft"><span class="lnk">https://sspai.com/post/86600</span><br>这篇讲得挺清楚，<span class="tline">周六上午 9 点</span>再看</div>
     <div class="meta2"><svg class="ic"><use href="#i-open"/></svg>点击链接 → 系统浏览器打开，失败时会提示手动访问</div>
   </div>
 
-  <div class="browser" style="left:64px;top:672px;width:498px">
+  <div class="browser" style="left:64px;top:675px;width:498px">
     <div class="navic">
       <svg class="ic" style="transform:rotate(180deg)"><use href="#i-chevron"/></svg>
       <svg class="ic"><use href="#i-chevron"/></svg>
@@ -1033,10 +1033,10 @@ h1{
 <section class="slide" id="s6">
   <div class="orb o1"></div><div class="orb o2"></div>
 
-  <div class="copy" style="left:64px;top:76px;width:500px">
+  <div class="copy" style="left:64px;top:76px;width:540px">
     <span class="step"><svg class="ic"><use href="#i-label"/></svg>05 · 标签</span>
-    <h1 style="font-size:52px">四个标签<br>换个图标和颜色</h1>
-    <p class="lead" style="font-size:21px">紧急、收藏、灵感、待办四个槽位，24 款图标 × 10 种颜色随意搭。随手记的筛选、悬浮窗的卡片、电脑端看到的，都是你选的样子。</p>
+    <h1 style="font-size:56px">四个标签<br>换个图标和颜色</h1>
+    <p class="lead" style="font-size:31px">紧急、收藏、灵感、待办四个槽位，24 款图标 × 10 种颜色随意搭。随手记、悬浮窗、电脑端都是你选的样子。</p>
     <div class="small">只改外观，不影响已有笔记、备份和云同步。</div>
   </div>
 

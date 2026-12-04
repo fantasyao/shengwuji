@@ -1,15 +1,3 @@
-/// 电脑访问服务的浏览器端管理页（单文件 SPA，GET / 直接返回）。
-///
-/// 无框架无构建： vanilla JS + 内联 CSS，与 App 同视觉语言（浅灰底 / 白卡片 /
-/// 绿色主色 #2E9F5C，呼应悬浮窗胶囊配色）。功能：
-/// - 日记列表：活跃 / 已归档两个分区，卡片含时间、时长、标注、内容
-///   （`- [ ]` / `- [x]` 清单行渲染成勾选框）、录音播放器
-/// - 复制：卡片一键复制全文 → 本机剪贴板（toast 反馈）
-/// - 编辑：弹层 textarea → PUT /api/notes/{id}
-/// - 删除：confirm → DELETE /api/notes/{id}（录音一并删，与手机端语义一致）
-/// - 实时刷新：EventSource('/api/events') 收到 changed 即重拉列表；
-///   SSE 断线自动重连（浏览器内建），另有手动刷新按钮兜底
-/// - 录音 <audio preload="none">：点播放才拉流，100 条录音也不会全量下载
 const String diaryWebPageHtml = r'''
 <!DOCTYPE html>
 <html lang="zh-CN">

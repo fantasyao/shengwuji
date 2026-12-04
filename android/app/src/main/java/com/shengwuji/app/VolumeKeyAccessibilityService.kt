@@ -3,9 +3,13 @@ package com.shengwuji.app
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.Settings
@@ -84,6 +88,61 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
             KeyEvent.KEYCODE_CAMERA
         )
+
+        // 「调音量被 ROM 静默拦截」引导标记 prefs key（bool，默认 false；写入方：本服务
+        // noteVolumeAdjustResult；读取方：Flutter 设置页 volume_key_settings_page）。
+        // 背景（2026-11-13 vivo X200 Pro）：音量键上绑了任何手势后，本服务必须消费全部
+        // 按键事件，系统自己的调音量不再发生；若本服务代调的 AudioManager 调用又被
+        // 厂商管控静默吞掉（调整回执被收下但两路音量均不变、不抛异常、无音量条），
+        // 用户侧表现就是「单击音量键彻底没反应」。厂商管控（小米「媒体音量控制」/
+        // vivo i管家权限等）不在 Android 权限体系内：无法弹窗申请也无法查询状态，
+        // 只能靠行为探测——连续 VOLUME_ADJUST_BLOCKED_THRESHOLD 次两路均未变化
+        // （已排除最大/最小档的合法 no-op）即写本标记，设置页显示引导卡
+        private const val VOLUME_ADJUST_BLOCKED_KEY = "flutter.volume_adjust_blocked"
+        // 已处于放行模式仍连续失败多少次才写引导标记：此时 system uid 自己调音量都
+        // 不动了，属系统级故障；仍留 3 次余量防一次偶发就弹卡
+        private const val VOLUME_ADJUST_BLOCKED_THRESHOLD = 3
+
+        // 合成失败几次才切「放行式调音量」：延迟复核（VOLUME_VERIFY_DELAY_MS）已排除
+        // 「只是异步落地」的假失败，第一次确认失败就把这次按压记为白按了——立刻切换，
+        // 最多只白按 1 次（服务连接时还有一次静默自检，见 probeVolumeAdjustCapability）
+        private const val PASSTHROUGH_SWITCH_THRESHOLD = 1
+
+        // 代调音量结果的延迟复核窗口（ms）：部分 ROM（vivo 实测）的合成调用是异步落地，
+        // 调用后立即回读仍是旧值。计数/切换前先等这么久再读一次
+        private const val VOLUME_VERIFY_DELAY_MS = 400L
+
+        // 音量能力自检的启动延迟：服务常在开机/装包瞬间连上，等系统音频服务就绪再探，
+        // 避免瞬时拒绝被误判成「ROM 拦截」（误判代价是健康 ROM 也被切放行态）
+        private const val PROBE_DELAY_MS = 1500L
+        // 自检失败后的复测间隔：一次判失败可能是瞬时状态（开机、切换音频设备），
+        // 复测仍失败才预置放行态——健康 ROM 不该被单次抖动误切
+        private const val PROBE_RETRY_DELAY_MS = 1200L
+
+        // 放行式调音量开关（写入方：noteVolumeAdjustResult 连续失败时自动写入；
+        // 读取方：onKeyEvent 每次按下实时读）。粘性标记：该 ROM 的拦截是条件性的
+        // （音量条弹出时才放行合成调用），不能因为偶尔落一次地就退回合成路径
+        private const val PASSTHROUGH_KEY = "flutter.volume_key_passthrough"
+
+        // 放行态长按松手后的音量还原延迟（ms）：长按的 UP 必须还给系统——系统在
+        // DOWN 后已开始自己的「按住连调」，UP 被吞它就以为键一直按着，会把音量
+        // 一路推到最大（2026-11-15 小米真机反馈）。等系统处理完 UP 终止连调，
+        // 再写回按下前的音量，抹掉按住期间被连调抬上去的格子
+        private const val PASSTHROUGH_LONG_PRESS_RESTORE_DELAY_MS = 150L
+
+        // 调音量方式偏好（2026-11-14，用户要求的「误判解药」；写入方：Flutter
+        // 设置页，读取方：每次按键实时读）。auto=自动判定（自检 + 确认失败自动切
+        // 放行），native=始终交给系统原生，synth=始终由本服务代调（不自动切换）。
+        // ⚠️ 取值与 Dart 侧 VolumeAdjustMode.* 严格一致（跨端硬编码副本）
+        private const val ADJUST_MODE_KEY = "flutter.volume_key_adjust_mode"
+        private const val ADJUST_MODE_AUTO = "auto"
+        private const val ADJUST_MODE_NATIVE = "native"
+        private const val ADJUST_MODE_SYNTH = "synth"
+
+        // 前台服务通知渠道 ID 与通知 ID（2026-11-14，见 promoteToForeground 注释；
+        // 9528 紧跟 DiaryServerService 的 9527，同为「与服务语义绑定、便于排查」）
+        private const val FOREGROUND_CHANNEL_ID = "volume_key_service"
+        private const val FOREGROUND_NOTIFICATION_ID = 9528
 
         // 双击判定窗口（毫秒）
         private const val DOUBLE_CLICK_THRESHOLD_MS = 300L
@@ -232,6 +291,20 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
                 "🔑 [Accessibility] 长按计时到期触发: action=$currentLongPressAction, " +
                     "keyCode=$currentLongPressKeyCode"
             )
+            // 放行模式下这一击已经被系统当成调音量改过一格：长按语义是手势，
+            // 动作执行前先把音量还原，免得「每次长按录音都顺带 +1 格」。
+            // 同时记下「这次长按是放行态发起的」：UP 必须还给系统（见 UP 分支），
+            // 否则系统内部「按住连调」收不到抬起，会把音量一路推到最大。
+            val wasPassthrough = passthroughArmed
+            restorePassthroughVolume("长按")
+            if (currentLongPressKeyCode != 0) {
+                gestureTakeoverKey = currentLongPressKeyCode
+                if (wasPassthrough) {
+                    longPressPassthroughKey = currentLongPressKeyCode
+                    longPressRestoreMusic = passthroughMusicBefore
+                    longPressRestoreRing = passthroughRingBefore
+                }
+            }
             currentLongPressAction?.let { executeGestureAction(it, "长按") }
         }
     }
@@ -241,6 +314,10 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
     private var lastClickKeyCode = 0
     private var pendingSingleClick: Runnable? = null
     private val singleClickHandler = Handler(Looper.getMainLooper())
+
+    // 调音量连续失效计数（noteVolumeAdjustResult 维护；服务重启归零，prefs 引导
+    // 标记持久、计数不必跨进程存）
+    private var volumeAdjustFailStreak = 0
 
     // 「按住连续调音量」接管：双击槽占用整键后，系统原生「按住音量键连调」
     // 失效——原生连调依赖系统自己收到未消费的 DOWN 事件流后产生 repeat，
@@ -262,6 +339,46 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
             holdVolumeHandler.postDelayed(this, HOLD_VOLUME_REPEAT_INTERVAL_MS)
         }
     }
+
+    // ===== 放行式调音量（2026-11-14 vivo X200 Pro）=====
+    // 真机日志坐实：这台 ROM 把第三方 App 的合成调音量（adjustVolume /
+    // adjustStreamVolume / setStreamVolume，整个回退链）静默吞掉，即使本服务已经
+    // 前台化（FGS 生效）也一样；但**同一时刻由系统自己处理物理按键调音量却正常**
+    // （未绑定的音量减一键放行时音量照常变化）。规律是「系统刚处理过音量键、音量条
+    // 在屏上」的那几秒里合成调用又能落地——说明拦截是 ROM 附加的门禁，合成调用
+    // 在后台/无音量条时没有资格，只有 system uid 的按键处理永远有效。
+    // 因此：连续合成失败后转入放行模式，物理按键交给系统自己调（单击 = 原生 ±1 格）。
+    // 代价：双击/长按这类手势键的第一击也会被系统当成调音量（+1 格 + 音量条），
+    // 故在手势确认时用 restorePassthroughVolume() 写回按下前的值。
+    // 记账字段生命周期：按下放行时写入 → 单击结算 / 手势还原 / 下一次按下覆盖。
+    private var passthroughPressKey = 0
+    private var passthroughArmed = false
+    private var passthroughHadRepeat = false
+    private var passthroughMusicBefore = -1
+    private var passthroughRingBefore = -1
+    // 这一击被当成「双击第二击」吞掉（放行态下不再放行，避免多调一格）。
+    // 若最终没确认成双击（用户把第二击按住了），UP 时也不能回落合成调音量——
+    // 第一击已经由系统调过一格，再合成就是白多一格
+    private var suppressedPressKey = 0
+    // 手势已接管本键（长按触发 / 双击第二击）：到 UP 之前的剩余事件一律吞掉，
+    // 不再让系统重复调音量
+    private var gestureTakeoverKey = 0
+    // 放行态长按：UP 还给系统终止其内部「按住连调」，随后延时写回按下前音量。
+    // 快照单独存一份——触发瞬间 restorePassthroughVolume 会清 passthroughArmed/
+    // passthroughPressKey，而且按住期间另一键按下会覆盖 passthroughMusicBefore
+    private var longPressPassthroughKey = 0
+    private var longPressRestoreMusic = -1
+    private var longPressRestoreRing = -1
+    private val passthroughRestoreHandler = Handler(Looper.getMainLooper())
+    private val longPressPassthroughRestoreRunnable = Runnable {
+        restoreLongPressPassthroughVolume()
+    }
+    // 代调音量结果的延迟复核队列（2026-11-14：异步落地的 ROM 不能靠即时回读判失败，
+    // 见 VOLUME_VERIFY_DELAY_MS / verifyVolumeAdjust）
+    private val volumeVerifyHandler = Handler(Looper.getMainLooper())
+    // 自检进行中标记：设置页反复点「自动」或连接时自检未跑完时，避免并发探测
+    // 互相覆盖（每次探测都会真实拨一格音量）
+    private var probeInProgress = false
 
     // 无障碍浮窗（TYPE_ACCESSIBILITY_OVERLAY）
     private var overlayWindowManager: WindowManager? = null
@@ -322,6 +439,14 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
         println("⚠️ [Accessibility] 剪贴板笔记等待 Dart 超时，收掉临时隐藏窗")
         if (overlayView === ephemeralView) hideOverlay()
     }
+
+    // ===== 系统分享文本静默落库（MainActivity ACTION_SEND 入口，2026-11-09）=====
+    // Dart 未就绪时挂起的落库请求（dartReady 握手到达后补发，与 pendingClipboardNote
+    // 同机制；临时隐藏窗的登记/超时/收窗复用上面剪贴板笔记的同一套字段——两组入口
+    // 的 ephemeral 判定都以 overlayView == null 为前提，先到者建窗后后来者走复用）
+    private var pendingSharedNote = false
+    private var pendingSharedNoteText: String? = null
+    private var pendingSharedNoteEphemeral = false
 
     // 语音速记（音量上键长按直接录音，action=record）的 toggle 状态。
     // 写入方：triggerVoiceMemoOverlay(启动置 true) / voiceMemoStopped·voiceMemoFailed 回执
@@ -621,13 +746,31 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
             return false
         }
 
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            // 消费 ACTION_DOWN，阻止系统音量变化
+        // 本次按压的两种处理方式（见「放行式调音量」字段注释）：
+        // - passthrough：DOWN 不消费，由 system uid 自己调音量（这台 vivo 唯一有效的路）
+        // - 否则维持旧路径：消费整键，UP 时由本服务合成调音量
+        // 单击停录开启且录音中时不能放行：单击语义是停录、不该顺带改音量
+        val singleClickStopMode = isSingleClickStopEnabled() && isRecordingActive()
+        val passthrough = !singleClickStopMode && isPassthroughVolumeEnabled()
+        val isDoubleCandidate = doubleAction != ACTION_NONE &&
+            lastClickKeyCode == keyCode &&
+            System.currentTimeMillis() - lastClickTime < DOUBLE_CLICK_THRESHOLD_MS
 
-            // 框架 repeat DOWN（按住时部分 ROM 派发）：整键已被消费，重复事件
-            // 直接吞掉——「按住连调」由 holdVolumeRunnable 自排驱动（三星 ROM
-            // 本就不发重复事件，不能依赖这条路径）
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            // 手势已接管本键（长按已触发 / 双击第二击）：剩余事件一律吞掉，
+            // 避免系统在放行态下重复调音量
+            if (gestureTakeoverKey == keyCode) return true
+
+            // 框架 repeat DOWN（按住时部分 ROM 派发）
             if (event.repeatCount > 0) {
+                // 放行态：交给系统原生「按住连调」——这正是旧实现 holdVolumeRunnable
+                // 想补的能力，放行后不必自排
+                if (passthrough && !isDoubleCandidate) {
+                    passthroughHadRepeat = true
+                    return false
+                }
+                // 消费态：整键已被消费，重复事件直接吞掉——「按住连调」由
+                // holdVolumeRunnable 自排驱动（三星 ROM 本就不发重复事件）
                 return true
             }
 
@@ -635,17 +778,30 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
             pendingSingleClick?.let { singleClickHandler.removeCallbacks(it) }
             pendingSingleClick = null
 
-            // 长按槽=无动作才接管「按住连调」（长按槽有动作时按住归手势动作）；
-            // 录音中+单击停录开启时不接管——按住该键既不该停录（单击语义在非
-            // repeat 的 UP 生效）也不该调音量，与单击被拦截的状态一致
             holdVolumeHandler.removeCallbacks(holdVolumeRunnable)
             holdVolumeKeyCode = 0
             holdVolumeConsumed = false
-            if (longAction == ACTION_NONE &&
-                !(isSingleClickStopEnabled() && isRecordingActive())
-            ) {
-                holdVolumeKeyCode = event.keyCode
-                holdVolumeHandler.postDelayed(holdVolumeRunnable, HOLD_VOLUME_INITIAL_DELAY_MS)
+
+            if (passthrough && !isDoubleCandidate) {
+                // 放行给系统：先记下按压前音量，手势确认时写回（见 restorePassthroughVolume）
+                val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                passthroughPressKey = keyCode
+                passthroughArmed = true
+                passthroughHadRepeat = false
+                passthroughMusicBefore = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                passthroughRingBefore = audioManager.getStreamVolume(AudioManager.STREAM_RING)
+            } else if (!passthrough) {
+                // 消费态：长按槽=无动作才接管「按住连调」（长按槽有动作时按住归手势）；
+                // 单击停录+录音中时不接管——按住既不该停录（单击语义在 UP 生效）
+                // 也不该调音量
+                if (longAction == ACTION_NONE && !singleClickStopMode) {
+                    holdVolumeKeyCode = event.keyCode
+                    holdVolumeHandler.postDelayed(holdVolumeRunnable, HOLD_VOLUME_INITIAL_DELAY_MS)
+                }
+            } else {
+                // 双击第二击：吞掉（放行会再调一格，且单击语义要等双击确认）
+                gestureTakeoverKey = keyCode
+                suppressedPressKey = keyCode
             }
 
             // 长按槽有动作才启动长按计时（DOWN 时缓存动作，runnable 执行用；
@@ -658,14 +814,23 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
                 longPressHandler.postDelayed(longPressRunnable, getLongPressDurationMs())
             }
             // longAction==none：不启动长按计时，按住归「按住连调」接管（上方），UP 走调音量路径
-            println("🔑 [Accessibility] 按键按下(已拦截): keyCode=${event.keyCode}, longAction=$longAction, doubleAction=$doubleAction")
+            // 实际路径进日志（用户要求，2026-11-15）：auto 档内部可能已切放行态，
+            // 音量条出现时靠这句区分「自动切放行」与「用户选了系统原生」
+            val routing = currentAdjustRoutingLabel(passthrough)
+            println(
+                "🔑 [Accessibility] 按键按下(${if (passthrough && !isDoubleCandidate) "已放行" else "已拦截"}): " +
+                    "keyCode=${event.keyCode}, longAction=$longAction, doubleAction=$doubleAction, " +
+                    "passthrough=$passthrough, $routing"
+            )
             NativeRuntimeLog.log(
-                "🔑 [Accessibility] DOWN 已拦截: ${KeyEvent.keyCodeToString(event.keyCode)}, " +
+                "🔑 [Accessibility] DOWN " + (if (passthrough) "已放行(系统原生调音量)" else "已拦截") +
+                    ": ${KeyEvent.keyCodeToString(event.keyCode)}, " +
                     "repeat=${event.repeatCount}, eventTime=${event.eventTime}, deviceId=${event.deviceId}, " +
                     "long=$longAction, double=$doubleAction, 阈值=${getLongPressDurationMs()}ms, " +
-                    "录音中=${isRecordingActive()}"
+                    "录音中=${isRecordingActive()}, $routing"
             )
-            return true
+            // 放行态（非双击第二击）返回 false，让系统接管本次按键；双击第二击吞掉
+            return !(passthrough && !isDoubleCandidate)
         } else if (event.action == KeyEvent.ACTION_UP) {
             // 取消长按计时
             longPressHandler.removeCallbacks(longPressRunnable)
@@ -678,8 +843,16 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
             holdVolumeConsumed = false
             val wasLongPress = isLongPressTriggered
             val wasPttKeyCode = currentLongPressKeyCode == keyCode
+            val wasLongPressPassthrough = longPressPassthroughKey == keyCode
+            longPressPassthroughKey = 0
             currentLongPressKeyCode = 0
             isLongPressTriggered = false
+            if (gestureTakeoverKey == keyCode) gestureTakeoverKey = 0
+            // 本次 UP 对应的按压是否走了放行态（音量已由系统在 DOWN 时改过）
+            val wasPassthroughPress = passthroughPressKey == keyCode
+            passthroughPressKey = 0
+            val wasSuppressedPress = suppressedPressKey == keyCode
+            suppressedPressKey = 0
 
             if (wasLongPress) {
                 // 按住说话（ptt_record）：长按阈值已开录的会话在本键 UP 时停录转写
@@ -687,6 +860,22 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
                 // 时另一键的 UP 误停。非 PTT 长按维持原语义（松手不追发动作）
                 if (pttHoldActive && wasPttKeyCode) {
                     stopPttHold()
+                }
+                if (wasLongPressPassthrough) {
+                    // 放行态长按：DOWN 已交给系统，系统在按住期间启动了自己的
+                    // 「按住连调」；UP 必须也还给它，系统才会停（吞掉 UP 会让它
+                    // 以为键一直按着，音量一路推到最大——2026-11-15 小米真机反馈）。
+                    // 等系统处理完 UP 再写回按下前的音量，抹掉连调抬上去的格子
+                    passthroughRestoreHandler.removeCallbacks(longPressPassthroughRestoreRunnable)
+                    passthroughRestoreHandler.postDelayed(
+                        longPressPassthroughRestoreRunnable,
+                        PASSTHROUGH_LONG_PRESS_RESTORE_DELAY_MS,
+                    )
+                    NativeRuntimeLog.log(
+                        "🔑 [Accessibility] UP: ${KeyEvent.keyCodeToString(keyCode)}, " +
+                            "长按已触发（放行态：UP 还给系统终止连调，${PASSTHROUGH_LONG_PRESS_RESTORE_DELAY_MS}ms 后还原音量）"
+                    )
+                    return false
                 }
                 println("🔑 [Accessibility] 按键抬起: 长按已处理")
                 NativeRuntimeLog.log(
@@ -702,6 +891,15 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
                 println("🔑 [Accessibility] 按键抬起: 按住连调已处理")
                 NativeRuntimeLog.log("🔑 [Accessibility] UP: ${KeyEvent.keyCodeToString(keyCode)}, 按住连调已处理")
                 return true
+            }
+
+            // 放行态 + 按住过：原生连调已经表达过调音量意图，不进单击/双击状态机
+            //（同理：否则抬起被当第一次单击，还污染双击计时）
+            if (wasPassthroughPress && passthroughHadRepeat) {
+                passthroughHadRepeat = false
+                passthroughArmed = false
+                NativeRuntimeLog.log("🔑 [Accessibility] UP: ${KeyEvent.keyCodeToString(keyCode)}, 按住连调已由系统处理")
+                return false
             }
 
             val now = System.currentTimeMillis()
@@ -722,6 +920,9 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
                     // 双击确认
                     lastClickTime = 0L
                     lastClickKeyCode = 0
+                    // 放行态下第一击已被系统当成调音量改过一格：手势不该带音量副作用，
+                    // 执行动作前写回按下前的值（双击第二击已被吞，不会再改）
+                    restorePassthroughVolume("双击")
                     NativeRuntimeLog.log(
                         "🔑 [Accessibility] UP: ${KeyEvent.keyCodeToString(keyCode)}, 双击确认 → $doubleAction" +
                             "(间隔=${timeSinceLastClick}ms)"
@@ -732,10 +933,22 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
                     lastClickTime = now
                     lastClickKeyCode = event.keyCode
 
+                    if (wasSuppressedPress) {
+                        // 这一击被当成双击第二击吞掉、但最终没确认（按住超过窗口）：
+                        // 放行态下第一击已由系统调过一格，这里不再补合成调用，
+                        // 否则会白多一格；也不排单击窗口
+                        NativeRuntimeLog.log(
+                            "🔑 [Accessibility] UP: ${KeyEvent.keyCodeToString(keyCode)}," +
+                                "双击候选未确认（间隔=${timeSinceLastClick}ms），不进单击调音量"
+                        )
+                        return true
+                    }
+
                     NativeRuntimeLog.log(
                         "🔑 [Accessibility] UP: ${KeyEvent.keyCodeToString(keyCode)}, 首次单击，" +
                             "排定 ${DOUBLE_CLICK_THRESHOLD_MS}ms 双击窗口（间隔=${timeSinceLastClick}ms）"
                     )
+                    val passthroughClick = wasPassthroughPress
                     pendingSingleClick = Runnable {
                         // 执行时实时判定（而非排定单击时）：开关/录音状态在 300ms
                         // 窗口内可能变化（说完自动停等），非录音中回落调音量——
@@ -743,6 +956,13 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
                         if (isSingleClickStopEnabled() && isRecordingActive()) {
                             NativeRuntimeLog.log("🔑 [Accessibility] 双击窗口超时：录音中单击 → 停录")
                             stopActiveRecording()
+                        } else if (passthroughClick) {
+                            // 放行态：系统已在 DOWN 时调好音量，单击不再合成调用，
+                            // 只补 keep_muted 标记（音量减）
+                            passthroughArmed = false
+                            markKeepMutedIfNeeded(keyCode)
+                            NativeRuntimeLog.log("🔑 [Accessibility] 双击窗口超时：单击调音量已由系统原生完成")
+                            checkPassthroughResult(keyCode, passthroughMusicBefore, passthroughRingBefore)
                         } else {
                             NativeRuntimeLog.log("🔑 [Accessibility] 双击窗口超时：执行单击调音量")
                             adjustVolume(keyCode)
@@ -750,13 +970,22 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
                         pendingSingleClick = null
                     }
                     singleClickHandler.postDelayed(pendingSingleClick!!, DOUBLE_CLICK_THRESHOLD_MS)
+                    // 放行态的第一次 UP 还给系统，让按键周期完整结束
+                    return !wasPassthroughPress
                 }
             } else {
                 // 双击槽=无动作：无需等双击窗口，立即执行（本次重构的体验优化）——
-                // 录音中+单击结束开 → 立即停录；否则立即调音量
+                // 录音中+单击结束开 → 立即停录；否则调音量
                 if (isSingleClickStopEnabled() && isRecordingActive()) {
                     NativeRuntimeLog.log("🔑 [Accessibility] UP: ${KeyEvent.keyCodeToString(keyCode)}, 双击槽 none + 录音中 → 立即停录")
                     stopActiveRecording()
+                } else if (wasPassthroughPress) {
+                    // 放行态：系统已调好音量，这里只补 keep_muted 标记
+                    passthroughArmed = false
+                    markKeepMutedIfNeeded(keyCode)
+                    NativeRuntimeLog.log("🔑 [Accessibility] UP: ${KeyEvent.keyCodeToString(keyCode)}, 双击槽 none → 系统原生调音量")
+                    checkPassthroughResult(keyCode, passthroughMusicBefore, passthroughRingBefore)
+                    return false
                 } else {
                     NativeRuntimeLog.log("🔑 [Accessibility] UP: ${KeyEvent.keyCodeToString(keyCode)}, 双击槽 none → 立即调音量")
                     adjustVolume(event.keyCode)
@@ -777,61 +1006,351 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
             KeyEvent.KEYCODE_VOLUME_DOWN -> AudioManager.ADJUST_LOWER
             else -> return
         }
-        // 交互态走原路径；非交互态（AOD/熄屏）走 adjustVolumeInDoze——实机曾出现调节请求
-        // 被收下后静默丢弃（dumpsys audio 只记一行无 VOLUME_CHANGED 跟随），真凶是
-        // HyperOS「媒体音量控制」权限为「仅在使用中允许」：熄屏态被判非使用中而拦截，
-        // 改「始终允许」即愈（2026-09-20）；回退链保留作其他 ROM/权限受限时的兜底
-        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        // 回退链逻辑：交互态走 adjustVolume；熄屏态（AOD/锁屏）直接走回退链——实机曾出现
+        // 调节请求被收下后静默丢弃（dumpsys audio 只记一行无 VOLUME_CHANGED 跟随），
+        // 真凶是 HyperOS「媒体音量控制」权限为「仅在使用中允许」：熄屏态被判非使用中
+        // 而拦截，改「始终允许」即愈（2026-09-20）。
+        // ⚠️ 2026-11-14 交互态不再「即时回读未生效就补回退链」：adjustVolume 在部分 ROM
+        // （HyperOS 实测，2026-11-14 20:59 logcat）是异步落地——调用返回后回读仍是旧值，
+        // 当场补一次回退链，等异步那次再落地就叠加成单击 +2 格（「先按音量减再按音量上
+        // 会 +2」是自己补出来的，不是 ROM 的锅）。交互态的失败判定统一交给
+        // noteVolumeAdjustResult 的 400ms 延迟复核：只是慢 → 不算失败；确认没变 →
+        // 计数并（auto 档）切放行式，下一次按键由系统原生兜住。救急回退链只在熄屏态用
+        // （那条路径没有前一次异步 adjustVolume 在飞，不存在叠加）。
         // 回读媒体/铃声两路音量做生效证据（2026-10-17 vivo 单击失效排查埋点）：
         // adjustVolume(USE_DEFAULT_STREAM_TYPE) 的目标流由系统按场景解析，只回读
         // MUSIC 会把「调到铃声音量」误判成未生效，两路都记才能区分「没生效」与
         // 「生效在了别的流上」
         val musicBefore = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         val ringBefore = audioManager.getStreamVolume(AudioManager.STREAM_RING)
-        if (powerManager.isInteractive) {
+        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        val interactive = powerManager.isInteractive
+        if (interactive) {
             audioManager.adjustVolume(direction, AudioManager.FLAG_SHOW_UI)
         } else {
-            adjustVolumeInDoze(audioManager, direction)
+            adjustVolumeFallbackChain(audioManager, direction)
         }
         val musicAfter = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         val ringAfter = audioManager.getStreamVolume(AudioManager.STREAM_RING)
+        noteVolumeAdjustResult(audioManager, direction, musicBefore, ringBefore, musicAfter, ringAfter)
+        val unchanged = musicAfter == musicBefore && ringAfter == ringBefore
         NativeRuntimeLog.log(
-            "🔑 [Accessibility] adjustVolume: dir=$direction, 交互态=${powerManager.isInteractive}, " +
+            "🔑 [Accessibility] adjustVolume: dir=$direction, 交互态=$interactive, " +
                 "媒体 $musicBefore→$musicAfter, 铃声 $ringBefore→$ringAfter" +
-                if (musicAfter == musicBefore && ringAfter == ringBefore) "（⚠️ 两路均未变化）" else ""
+                when {
+                    !unchanged -> ""
+                    // 交互态的「即时没变」不是失败证据，说明清楚免得下次排查又误补链
+                    interactive -> "（即时回读未变化：异步落地待 ${VOLUME_VERIFY_DELAY_MS}ms 复核，不补调）"
+                    else -> "（⚠️ 两路均未变化）"
+                }
         )
         // 如果正在录音静音中，用户按了音量减，标记为保持静音
         if (direction == AudioManager.ADJUST_LOWER) {
-            val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-            val keepMutedEnabled = prefs.getBoolean("flutter.keep_muted_on_volume_down", true)
-            if (keepMutedEnabled && prefs.contains("flutter.saved_media_volume")) {
-                prefs.edit().putBoolean("flutter.keep_muted", true).apply()
-                println("🔇 [Accessibility] 用户按音量减，标记保持静音")
-            } else if (!keepMutedEnabled) {
-                println("🔇 [Accessibility] 按音量减保持静音已关闭，不标记 keep_muted")
-            }
+            markKeepMutedIfNeeded(keyCode)
         }
         println("🔑 [Accessibility] 短按手动调音量: keyCode=$keyCode")
     }
 
     /**
-     * 非交互态（AOD/熄屏）下的音量调节回退链：
+     * 「按音量减保持媒体静音」标记：录音中按音量减把 keep_muted 置位（Dart 侧轮询后
+     * 维持静音）。放行式调音量不经过 adjustVolume，故抽成独立函数两边共用。
+     */
+    private fun markKeepMutedIfNeeded(keyCode: Int) {
+        if (keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val keepMutedEnabled = prefs.getBoolean("flutter.keep_muted_on_volume_down", true)
+        if (keepMutedEnabled && prefs.contains("flutter.saved_media_volume")) {
+            prefs.edit().putBoolean("flutter.keep_muted", true).apply()
+            println("🔇 [Accessibility] 用户按音量减，标记保持静音")
+        } else if (!keepMutedEnabled) {
+            println("🔇 [Accessibility] 按音量减保持静音已关闭，不标记 keep_muted")
+        }
+    }
+
+    /**
+     * 放行式调音量的还原：这次按压最终被判定为双击/长按手势，但系统已经在 DOWN 时
+     * 把它当成调音量改过一格——写回按下前的值，手势才不带音量副作用。
+     * 只在放行态按压（passthroughArmed）时调用；写回用 flags=0，不再弹音量条。
+     * 失败只记日志：最坏结果是音量多（少）一格，绝不能因还原把服务搞崩。
+     */
+    private fun restorePassthroughVolume(reason: String) {
+        if (!passthroughArmed) return
+        passthroughArmed = false
+        passthroughPressKey = 0
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        try {
+            val musicNow = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            if (passthroughMusicBefore >= 0 && musicNow != passthroughMusicBefore) {
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, passthroughMusicBefore, 0)
+                NativeRuntimeLog.log("🔑 [Accessibility] $reason 手势还原媒体音量: $musicNow → $passthroughMusicBefore")
+            }
+            val ringNow = audioManager.getStreamVolume(AudioManager.STREAM_RING)
+            if (passthroughRingBefore >= 0 && ringNow != passthroughRingBefore) {
+                audioManager.setStreamVolume(AudioManager.STREAM_RING, passthroughRingBefore, 0)
+                NativeRuntimeLog.log("🔑 [Accessibility] $reason 手势还原铃声音量: $ringNow → $passthroughRingBefore")
+            }
+        } catch (e: Exception) {
+            println("⚠️ [Accessibility] $reason 手势还原音量失败: ${e.message}")
+        }
+    }
+
+    /**
+     * 放行态长按松手后的延时还原（见 PASSTHROUGH_LONG_PRESS_RESTORE_DELAY_MS）：
+     * 长按的 UP 已还给系统去终止其内部「按住连调」，这里等它落地后再把媒体/铃声
+     * 写回按下前的值。快照用 longPressRestore* 独立副本——长按触发时
+     * restorePassthroughVolume 已清空 passthroughArmed，按住期间另一键按下也会
+     * 覆盖 passthroughMusicBefore，不能复用。
+     * 与 restorePassthroughVolume 一样：失败只记日志，绝不因还原把服务搞崩。
+     */
+    private fun restoreLongPressPassthroughVolume() {
+        val musicTarget = longPressRestoreMusic
+        val ringTarget = longPressRestoreRing
+        longPressRestoreMusic = -1
+        longPressRestoreRing = -1
+        if (musicTarget < 0 && ringTarget < 0) return
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        try {
+            val musicNow = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            if (musicTarget >= 0 && musicNow != musicTarget) {
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, musicTarget, 0)
+                NativeRuntimeLog.log(
+                    "🔑 [Accessibility] 长按松手还原媒体音量: $musicNow → $musicTarget（放行态连调副作用）"
+                )
+            }
+            val ringNow = audioManager.getStreamVolume(AudioManager.STREAM_RING)
+            if (ringTarget >= 0 && ringNow != ringTarget) {
+                audioManager.setStreamVolume(AudioManager.STREAM_RING, ringTarget, 0)
+                NativeRuntimeLog.log(
+                    "🔑 [Accessibility] 长按松手还原铃声音量: $ringNow → $ringTarget（放行态连调副作用）"
+                )
+            }
+        } catch (e: Exception) {
+            println("⚠️ [Accessibility] 长按松手还原音量失败: ${e.message}")
+        }
+    }
+
+    /**
+     * 调音量方式（见 ADJUST_MODE_*）：每次按键实时读盘，脏值/缺失回落 auto。
+     * 2026-11-14 用户要求的手动出口——自动判定在极端情况下可能误判，设置页可
+     * 强制「系统原生」或「本服务代调」覆盖。
+     */
+    private fun getVolumeAdjustMode(): String =
+        when (
+            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(ADJUST_MODE_KEY, ADJUST_MODE_AUTO)
+        ) {
+            ADJUST_MODE_NATIVE -> ADJUST_MODE_NATIVE
+            ADJUST_MODE_SYNTH -> ADJUST_MODE_SYNTH
+            else -> ADJUST_MODE_AUTO
+        }
+
+    /**
+     * 放行式调音量是否启用（见「放行式调音量」字段注释）。
+     * 用户偏好的优先级高于自动判定结果：native=强制放行、synth=强制代调、
+     * auto（默认）=按 noteVolumeAdjustResult 自动写入的 PASSTHROUGH_KEY 走。
+     */
+    private fun isPassthroughVolumeEnabled(): Boolean =
+        when (getVolumeAdjustMode()) {
+            ADJUST_MODE_NATIVE -> true
+            ADJUST_MODE_SYNTH -> false
+            else -> getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(PASSTHROUGH_KEY, false)
+        }
+
+    /**
+     * 当前实际调音量路径（日志锚点，2026-11-15 用户要求）：设置页「自动」档下
+     * 用户在界面只看到「自动」，但内部可能已按自检/失败探测切到放行态——
+     * 两者都打一句「实际」，音量条莫名出现时一眼能区分是「自动内部放行」
+     * 还是用户真的选了系统原生（排查时不用再猜 prefs）。
+     */
+    private fun currentAdjustRoutingLabel(passthrough: Boolean): String {
+        val actual = if (passthrough) "放行(系统原生)" else "代调(本服务)"
+        return "调音量方式=${getVolumeAdjustMode()}, 实际=$actual"
+    }
+
+    /**
+     * 放行态单击的结果核对：系统自己处理完音量键后回读仍是原值（且不在边缘档），
+     * 说明连 system uid 的调整都没落地——系统级故障，才需要写「被系统拦截」引导卡。
+     */
+    private fun checkPassthroughResult(keyCode: Int, musicBefore: Int, ringBefore: Int) {
+        val direction = when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> AudioManager.ADJUST_RAISE
+            KeyEvent.KEYCODE_VOLUME_DOWN -> AudioManager.ADJUST_LOWER
+            else -> return
+        }
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        noteVolumeAdjustResult(
+            audioManager,
+            direction,
+            musicBefore,
+            ringBefore,
+            audioManager.getStreamVolume(AudioManager.STREAM_MUSIC),
+            audioManager.getStreamVolume(AudioManager.STREAM_RING),
+        )
+    }
+
+    /**
+     * 调音量失效探测（2026-11-13 vivo X200 Pro 排查）：整个回退链走完后媒体/铃声
+     * 仍均未变化 → **延迟 VOLUME_VERIFY_DELAY_MS 复核一次**（vivo 实测合成调用异步
+     * 落地，即时回读不可信）→ 确认没变才计数；「自动」档下第一次确认失败即**切换为
+     * 放行式调音量**（PASSTHROUGH_KEY，之后物理按键交给系统自己调，见字段注释）——
+     * 2026-11-14 真机日志证明这台 ROM 只在音量条在屏时才放行合成调用，换成 system
+     * uid 的按键处理才是唯一稳的路。服务连接时还有一次静默自检
+     * （probeVolumeAdjustCapability），正常情况用户一次都不用白按。
+     * 设置页「调音量方式」可强制 native（始终放行）/ synth（始终代调）覆盖自动判定
+     *（2026-11-14 用户要求的误判解药，见 ADJUST_MODE_*）。
+     * 只有**强制代调（synth）**仍连续失败才写引导标记（卡里的解法就是改「系统原生」）。
+     * 放行态（native / auto 已放行）不写也不累计（2026-11-15 小米 15 误报：系统自己
+     * 调音量时本服务只能采样媒体/铃声，异步落地、边界、per-app 音量都会让「没变化」
+     * 成为假信号，据此弹卡会建议用户改成他已经在用的模式）。
+     * 任何一路变化即视为放行：计数清零并撤引导标记（用户改了权限/ROM 放行了）。
+     * 已在最大档还加 / 最小档还减（媒体或铃声任一路）属合法 no-op，不算被拦。
+     */
+    private fun noteVolumeAdjustResult(
+        audioManager: AudioManager,
+        direction: Int,
+        musicBefore: Int,
+        ringBefore: Int,
+        musicAfter: Int,
+        ringAfter: Int,
+    ) {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        // 任一路变化 = 放行：清零计数并撤引导标记（用户改了权限/换 ROM 生效了）
+        if (musicAfter != musicBefore || ringAfter != ringBefore) {
+            if (volumeAdjustFailStreak > 0 || prefs.getBoolean(VOLUME_ADJUST_BLOCKED_KEY, false)) {
+                NativeRuntimeLog.log("🔑 [Accessibility] 调音量恢复生效，失效计数清零并撤引导标记")
+            }
+            volumeAdjustFailStreak = 0
+            if (prefs.getBoolean(VOLUME_ADJUST_BLOCKED_KEY, false)) {
+                prefs.edit().putBoolean(VOLUME_ADJUST_BLOCKED_KEY, false).apply()
+            }
+            return
+        }
+        // 边界合法 no-op：媒体或铃声已在最大档还加 / 最小档还减，未变化不代表被拦。
+        // 只查媒体不够（2026-11-15 小米 15 误报）：没播媒体时系统按场景可能调的是铃声，
+        // 铃声响度在边界时两路都不动，会被当成「被拦」。任一路在边界一律不计——保守
+        // 取向：宁可漏计一次（用户换个音量档位再按即恢复判定），也不把边界 no-op
+        // 顶成引导卡
+        val maxMusic = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val maxRing = audioManager.getStreamMaxVolume(AudioManager.STREAM_RING)
+        val atBoundary = when (direction) {
+            AudioManager.ADJUST_RAISE -> musicBefore >= maxMusic || ringBefore >= maxRing
+            AudioManager.ADJUST_LOWER -> musicBefore <= 0 || ringBefore <= 0
+            else -> false
+        }
+        if (atBoundary) {
+            return
+        }
+        // 先延迟复核再计数（2026-11-14）：adjustVolume 在部分 ROM 上是异步落地，
+        // 调用后立即回读仍是旧值——拿即时回读当失败会把「只是慢」误判成「被拦」
+        volumeVerifyHandler.postDelayed({
+            verifyVolumeAdjust(audioManager, direction, musicBefore, ringBefore)
+        }, VOLUME_VERIFY_DELAY_MS)
+    }
+
+    /**
+     * 调音量结果的延迟复核（见 VOLUME_VERIFY_DELAY_MS）：等异步落地完成后再判。
+     * 变了 = 只是慢，不算拦截；确实没变才算失败，达到阈值立即切换/提示。
+     */
+    private fun verifyVolumeAdjust(
+        audioManager: AudioManager,
+        direction: Int,
+        musicBefore: Int,
+        ringBefore: Int,
+    ) {
+        try {
+            val musicAfter = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val ringAfter = audioManager.getStreamVolume(AudioManager.STREAM_RING)
+            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (musicAfter != musicBefore || ringAfter != ringBefore) {
+                // 迟到的生效：只是异步，不是拦截（音量已经跳了，留证即可）
+                NativeRuntimeLog.log(
+                    "🔑 [Accessibility] 调音量延迟复核：${VOLUME_VERIFY_DELAY_MS}ms 后才生效" +
+                        "（媒体 $musicBefore→$musicAfter, 铃声 $ringBefore→$ringAfter），不算拦截"
+                )
+                volumeAdjustFailStreak = 0
+                if (prefs.getBoolean(VOLUME_ADJUST_BLOCKED_KEY, false)) {
+                    prefs.edit().putBoolean(VOLUME_ADJUST_BLOCKED_KEY, false).apply()
+                }
+                return
+            }
+            volumeAdjustFailStreak++
+            // 调音量方式决定失败后的出路（2026-11-14 用户要求的手动出口）：
+            // - auto：第一次确认失败就切放行（自动兜底），换路后计数清零
+            // - synth：用户显式要求代调，不自动改写；连续 3 次才写引导卡
+            //   （卡里的解法就是改「系统原生」）
+            // - native / auto 已放行：**不写引导卡、不计连续次数**（2026-11-15
+            //   小米 15 误报）。此时音量是系统自己调的，本服务只能采样媒体/铃声
+            //   两路：异步落地、边界 no-op、per-app 音量都会让「没变化」成为假
+            //   信号；据此弹卡等于告诉用户「改系统原生」——他本来就是原生
+            val mode = getVolumeAdjustMode()
+            val alreadyPassthrough =
+                mode == ADJUST_MODE_NATIVE ||
+                    (mode == ADJUST_MODE_AUTO && prefs.getBoolean(PASSTHROUGH_KEY, false))
+            if (mode == ADJUST_MODE_AUTO &&
+                !alreadyPassthrough &&
+                volumeAdjustFailStreak >= PASSTHROUGH_SWITCH_THRESHOLD
+            ) {
+                // 合成路径已确认没资格：改用放行式调音量，并撤掉「被拦截」引导标记
+                //（功能已由系统兜住，再提示用户去改系统设置只会造成误解）
+                prefs.edit()
+                    .putBoolean(PASSTHROUGH_KEY, true)
+                    .putBoolean(VOLUME_ADJUST_BLOCKED_KEY, false)
+                    .apply()
+                // 换路清零：旧的失败次数属于合成路径，带进放行态后两次边界 no-op
+                // 就能凑满阈值（误报的另一条来路）
+                volumeAdjustFailStreak = 0
+                NativeRuntimeLog.log(
+                    "⚠️ [Accessibility] 调音量两路均未变化（延迟复核确认），" +
+                        "切换为放行式调音量（交给系统原生处理；${currentAdjustRoutingLabel(true)}）"
+                )
+                return
+            }
+            if (mode == ADJUST_MODE_SYNTH &&
+                volumeAdjustFailStreak >= VOLUME_ADJUST_BLOCKED_THRESHOLD
+            ) {
+                prefs.edit().putBoolean(VOLUME_ADJUST_BLOCKED_KEY, true).apply()
+                NativeRuntimeLog.log(
+                    "⚠️ [Accessibility] 代调音量仍失效（强制代调，连续第 $volumeAdjustFailStreak 次），已写引导标记"
+                )
+                return
+            }
+            if (alreadyPassthrough) {
+                // 系统自己调音量的「没变化」不算拦截证据（原因见上），不累计
+                NativeRuntimeLog.log(
+                    "⚠️ [Accessibility] 放行态调音量未观察到变化（方式=$mode，不计数：系统自己调音量时采样不到 ≠ 被拦）"
+                )
+                volumeAdjustFailStreak = 0
+                return
+            }
+            NativeRuntimeLog.log(
+                "⚠️ [Accessibility] 调音量两路均未变化（延迟复核确认，连续第 $volumeAdjustFailStreak 次，方式=$mode）"
+            )
+        } catch (e: Exception) {
+            println("⚠️ [Accessibility] 调音量延迟复核失败: ${e.message}")
+        }
+    }
+
+    /**
+     * 调音量回退链（2026-11-13 起 Doze 与交互态共用；原名 adjustVolumeInDoze）：
      * 1. adjustStreamVolume(STREAM_MUSIC)——显式流，绕开 USE_DEFAULT_STREAM_TYPE 解析；
      * 2. 仍无效 → setStreamVolume 显式写值 ±1。
      * 每步 getStreamVolume 回读判定是否生效，已生效就不再走下一级（避免连跳两级）。
-     * 实机备注（2026-09-20）：权限「媒体音量控制=仅在使用中允许」时曾两路全被拦
+     * 实机备注（2026-09-20 HyperOS）：权限「媒体音量控制=仅在使用中允许」时曾两路全被拦
      * （140 → 140 目标 139、调用不抛异常），改「始终允许」即愈，权限正常时第一级
      * 即生效；若两路仍未生效优先引导查该权限，勿再叠加代码兜底（曾加过第三级
      * 「点亮屏幕转交互态补调」，体验差且权限修正后无用，已移除）。
+     * 2026-11-13 vivo X200 Pro：亮屏后台态同症状（adjustVolume 静默吞），交互态
+     * 回读未生效后进入本链；若整链仍无效由 noteVolumeAdjustResult 计数并写引导标记。
      * 整段 try/catch：任何异常只打日志，绝不能崩掉无障碍服务（服务崩溃会连带杀主进程）。
      */
-    private fun adjustVolumeInDoze(audioManager: AudioManager, direction: Int) {
+    private fun adjustVolumeFallbackChain(audioManager: AudioManager, direction: Int) {
         try {
             val before = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
             audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
             val afterAdjust = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
             if (afterAdjust != before) {
-                println("🎵 [Accessibility] DOZE 调音量: adjustStreamVolume 生效 $before → $afterAdjust")
+                println("🎵 [Accessibility] 回退链调音量: adjustStreamVolume 生效 $before → $afterAdjust")
                 return
             }
             val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -839,12 +1358,12 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI)
             val afterSet = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
             if (afterSet != before) {
-                println("🎵 [Accessibility] DOZE 调音量: setStreamVolume 回退生效 $before → $afterSet")
+                println("🎵 [Accessibility] 回退链调音量: setStreamVolume 回退生效 $before → $afterSet")
             } else {
-                println("⚠️ [Accessibility] DOZE 调音量: 两路均未生效 (音量仍 $before)——检查系统设置里本 App 的「媒体音量控制」权限是否「始终允许」")
+                println("⚠️ [Accessibility] 回退链调音量: 两路均未生效 (音量仍 $before)——检查系统设置里本 App 的「媒体音量控制」权限是否「始终允许」")
             }
         } catch (e: Exception) {
-            println("⚠️ [Accessibility] DOZE 调音量失败: ${e.message}")
+            println("⚠️ [Accessibility] 回退链调音量失败: ${e.message}")
         }
     }
 
@@ -1249,6 +1768,75 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
     }
 
     /**
+     * 系统分享文本静默落库（MainActivity ACTION_SEND 入口，2026-11-09 用户需求：
+     * 分享到声物记不再打开主 App 界面，直接存进随手记）。
+     *
+     * 复用剪贴板笔记的临时隐藏窗机制：浮窗不存在时直建 alpha=0 + NOT_TOUCHABLE 的
+     * 临时窗承载 overlay engine，Dart 落库后回执 sharedNoteDone 收窗（同一套
+     * clipboardNoteView/超时/收窗判断）；浮窗已在屏（把手/竖线/面板）时复用现有
+     * 窗口不收。全程无 UI，反馈只有 Dart 侧的「已存入声物记」Toast。
+     *
+     * 与 triggerOverlayClipboardNote 的两处刻意差异：
+     * - 不震动、不点亮屏幕：分享动作来自用户正在操作的来源 App，落库反馈由 Toast
+     *   独立承担，多余的物理反馈是打扰；
+     * - 不做 Pro 门禁：本入口替代的是主 App 的免费保存（diary_tab
+     *   saveSharedTextNote 无门禁），门禁会让免费用户的系统分享功能退化。
+     *
+     * 返回 true = 已受理（落库由 overlay engine 异步完成，调用方应退后台）；
+     * false = 未受理（服务侧条件不满足），调用方回退主 App 老路径。
+     */
+    fun saveSharedTextSilently(text: String): Boolean {
+        // 语音速记进行中：窗口是录音胶囊，既不能建临时窗也不能复用后收窗（收窗会
+        // 拆掉录音 UI），直接回退主 App
+        if (voiceMemoActive) {
+            println("🎤 [Accessibility] 语音速记进行中，分享静默落库回退主 App")
+            return false
+        }
+        val ephemeral = overlayView == null
+        if (ephemeral) {
+            // hidden=true + revealOnUiReady=false：alpha=0 + NOT_TOUCHABLE 的临时窗，
+            // 永不揭示，处理完由 sharedNoteDone 回执收窗（语义同剪贴板笔记）
+            val shown = showOverlay(
+                autoExpand = false,
+                hidden = true,
+                revealOnUiReady = false
+            )
+            if (!shown) {
+                println("❌ [Accessibility] 分享静默落库：临时隐藏窗创建失败，回退主 App")
+                return false
+            }
+            clipboardNoteView = overlayView
+            clipboardNoteHandler.removeCallbacks(clipboardNoteTimeoutRunnable)
+            clipboardNoteHandler.postDelayed(
+                clipboardNoteTimeoutRunnable,
+                CLIPBOARD_NOTE_TIMEOUT_MS
+            )
+        }
+        notifyDartSaveSharedNote(text, ephemeral)
+        println("✅ [Accessibility] 分享文本静默落库已触发（ephemeral=$ephemeral）")
+        return true
+    }
+
+    /**
+     * 通知 Dart 侧「系统分享文本静默落库」。与 notifyDartSaveClipboardNote 同一
+     * 握手机制：dartReady=true 直接发；否则挂起（文本存 pendingSharedNoteText），
+     * dartReady 后补发。
+     */
+    private fun notifyDartSaveSharedNote(text: String, ephemeral: Boolean) {
+        if (dartReady) {
+            overlayMethodChannel?.invokeMethod(
+                "saveSharedNote",
+                mapOf("text" to text, "ephemeral" to ephemeral)
+            )
+        } else {
+            pendingSharedNote = true
+            pendingSharedNoteText = text
+            pendingSharedNoteEphemeral = ephemeral
+            println("⏳ [Accessibility] Dart 未就绪，分享静默落库请求已挂起")
+        }
+    }
+
+    /**
      * 音量上键长按“直接录音”（语音速记模式，action=record）的 toggle 状态机。
      *
      * - 隐藏态长按 → 唤醒屏幕 + 100ms 震 + 创建浮窗（hidden 隐藏窗口：直接以胶囊尺寸
@@ -1502,6 +2090,10 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
         pendingClipboardNoteEphemeral = false
         clipboardNoteView = null
         clipboardNoteHandler.removeCallbacks(clipboardNoteTimeoutRunnable)
+        // 分享静默落库的挂起请求随 engine 一并作废（同上；临时窗与剪贴板共用登记字段）
+        pendingSharedNote = false
+        pendingSharedNoteText = null
+        pendingSharedNoteEphemeral = false
     }
 
     /**
@@ -1569,6 +2161,53 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
                             val flag = call.argument<String>("flag") ?: "defaultFlag"
                             updateOverlayFlag(flag, result)
                         }
+                        // Markdown 导出 SAF 扩展（2026-11-11，悬浮窗自导出）：
+                        // 浮窗 engine 够不着 MainActivity 的 com.shengwuji.app/app
+                        // 通道，这里同名转调 SafAccessHelper（只用 Context +
+                        // ContentResolver，Service 本身就是 Context，不需要 Activity）。
+                        // Dart 侧 SafExtAccess.channelName 由 overlayMain 切到本通道
+                        // ⚠️ 四个 SAF 方法都走 runAsync（结果回主线程回调）：
+                        // ContentResolver 枚举/读写压在主线程会拖住触摸事件，
+                        // 见 SafAccessHelper.runAsync 注释
+                        "safReadText" -> {
+                            val dir = call.argument<String>("dir") ?: ""
+                            val path = call.argument<String>("path") ?: ""
+                            SafAccessHelper.runAsync(result) {
+                                SafAccessHelper.readText(
+                                    this@VolumeKeyAccessibilityService, dir, path
+                                )
+                            }
+                        }
+                        "safWrite" -> {
+                            val dir = call.argument<String>("dir") ?: ""
+                            val path = call.argument<String>("path") ?: ""
+                            val mime = call.argument<String>("mime")
+                                ?: "application/octet-stream"
+                            val data = call.argument<ByteArray>("data") ?: ByteArray(0)
+                            SafAccessHelper.runAsync(result) {
+                                SafAccessHelper.write(
+                                    this@VolumeKeyAccessibilityService, dir, path, mime, data
+                                )
+                            }
+                        }
+                        "safDelete" -> {
+                            val dir = call.argument<String>("dir") ?: ""
+                            val path = call.argument<String>("path") ?: ""
+                            SafAccessHelper.runAsync(result) {
+                                SafAccessHelper.delete(
+                                    this@VolumeKeyAccessibilityService, dir, path
+                                )
+                            }
+                        }
+                        "safReadBinary" -> {
+                            val dir = call.argument<String>("dir") ?: ""
+                            val path = call.argument<String>("path") ?: ""
+                            SafAccessHelper.runAsync(result) {
+                                SafAccessHelper.readBinary(
+                                    this@VolumeKeyAccessibilityService, dir, path
+                                )
+                            }
+                        }
                         "closeOverlay" -> {
                             hideOverlay()
                             result.success(true)
@@ -1576,6 +2215,13 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
                         // 剪贴板笔记回执（Dart → Kotlin，2026-10-28）：本次动作处理完
                         // （含空剪贴板/失败），收掉为读剪贴板直建的临时隐藏窗（若有）
                         "clipboardNoteDone" -> {
+                            onClipboardNoteDone()
+                            result.success(true)
+                        }
+                        // 分享静默落库回执（Dart → Kotlin，2026-11-09）：处理完（含失败）
+                        // 收掉为分享直建的临时隐藏窗（若有）——收窗判断与剪贴板笔记
+                        // 共用（View 身份比对）
+                        "sharedNoteDone" -> {
                             onClipboardNoteDone()
                             result.success(true)
                         }
@@ -1596,6 +2242,11 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
                             val type = call.argument<String>("type") ?: "heavy"
                             performHaptic(type)
                             result.success(true)
+                        }
+                        // 录音输入「自动」档：距离传感器缓存状态（2026-11-24 用户要求）。
+                        // 与 MainActivity 同名方法共用进程级缓存，只读不采样
+                        "getProximityState" -> {
+                            result.success(ProximitySensor.snapshot())
                         }
                         // 面板 header 录音按钮（Dart → Kotlin，2026-10-19 起）：
                         // 直调 triggerVoiceMemoOverlay——与音量键「悬浮窗录音」动作同一
@@ -1845,12 +2496,12 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
                             val timestamp = call.argument<Long>("timestamp") ?: 0L
                             val title = call.argument<String>("title") ?: "提醒"
                             val enableAlarm = call.argument<Boolean>("enableAlarm") ?: true
-                            val code = if (!CalendarEventHelper.hasCalendarPermission(this@VolumeKeyAccessibilityService)) {
+                            val (code, eventId) = if (!CalendarEventHelper.hasCalendarPermission(this@VolumeKeyAccessibilityService)) {
                                 Toast.makeText(this@VolumeKeyAccessibilityService, "日历权限未授予，添加失败", Toast.LENGTH_LONG).show()
                                 println("❌ [Accessibility] 写日历中止：日历权限未授予")
-                                CalendarEventHelper.RESULT_PERMISSION_DENIED
+                                Pair(CalendarEventHelper.RESULT_PERMISSION_DENIED, null)
                             } else {
-                                val code = CalendarEventHelper.addCalendarEvent(
+                                val (code, eventId) = CalendarEventHelper.addCalendarEvent(
                                     this@VolumeKeyAccessibilityService, timestamp, title, enableAlarm
                                 )
                                 Toast.makeText(
@@ -1866,14 +2517,27 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
                                     },
                                     Toast.LENGTH_SHORT
                                 ).show()
-                                code
+                                Pair(code, eventId)
                             }
-                            result.success(code)
+                            // eventId 随结果码回传：Dart 侧存 diary.calendar_event_id
+                            //（v22），删除/归档便签时联动回收日历侧
+                            result.success(mapOf("code" to code, "eventId" to eventId))
+                        }
+                        // 便签删除联动（CalendarEventHelper 与主 App 共用，见该文件
+                        // 头注释 2026-11-08 节）：删日历事件 + 取消响铃闹钟
+                        "deleteCalendarEvent" -> {
+                            val eventId = (call.argument<Number>("eventId") ?: 0L).toLong()
+                            result.success(CalendarEventHelper.deleteCalendarEvent(this@VolumeKeyAccessibilityService, eventId))
+                        }
+                        // 便签归档联动：事件保留，取消闹钟 + 删日历提醒 + 标题加 ✅ 前缀
+                        "completeCalendarEvent" -> {
+                            val eventId = (call.argument<Number>("eventId") ?: 0L).toLong()
+                            result.success(CalendarEventHelper.completeCalendarEvent(this@VolumeKeyAccessibilityService, eventId))
                         }
                         // 展开卡片底部分享按钮：系统分享面板。Service 无 Activity
                         // 上下文，ACTION_SEND 和 Chooser 都必须加 FLAG_ACTIVITY_NEW_TASK。
                         // （2026-09-05 起卡片分享入口已由 AI 对话按钮替换，见 launchApp；
-                        // 本 handler 暂留作通道 API 备用——todo 里 flomo 风格分享卡片
+                        // 本 handler 暂留作通道 API 备用——分享图卡片
                         // 等未来分享入口可复用）
                         "shareText" -> {
                             val text = call.argument<String>("text") ?: ""
@@ -2038,6 +2702,21 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
                                     "saveClipboardNote",
                                     mapOf("ephemeral" to ephemeral)
                                 )
+                            }
+                            // 挂起的分享静默落库请求同样补发（与 pendingClipboardNote
+                            // 同一握手机制，text 负载随请求存取）
+                            if (pendingSharedNote) {
+                                pendingSharedNote = false
+                                val text = pendingSharedNoteText
+                                val ephemeral = pendingSharedNoteEphemeral
+                                pendingSharedNoteText = null
+                                pendingSharedNoteEphemeral = false
+                                if (!text.isNullOrEmpty()) {
+                                    overlayMethodChannel?.invokeMethod(
+                                        "saveSharedNote",
+                                        mapOf("text" to text, "ephemeral" to ephemeral)
+                                    )
+                                }
                             }
                             // 挂起的 Pro 提示渲染请求同样补发（与 pendingAutoExpand 同一握手机制）
                             if (pendingProHint) {
@@ -2204,6 +2883,10 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
         clipboardNoteView = null
         pendingClipboardNote = false
         pendingClipboardNoteEphemeral = false
+        // 分享静默落库的挂起请求同理作废（临时窗与剪贴板共用登记字段）
+        pendingSharedNote = false
+        pendingSharedNoteText = null
+        pendingSharedNoteEphemeral = false
         // 语音速记临时静音兜底：录音中浮窗被原生强制移除（T3 Dart 无响应 /
         // service onDestroy）时 Dart 侧 restoreMedia 不会执行，同 destroyOverlayEngine
         // 的兜底；正常收起路径 is_recording=false 直接跳过（幂等，Dart 已恢复过也无妨）
@@ -2642,10 +3325,207 @@ class VolumeKeyAccessibilityService : AccessibilityService() {
         ).roundToInt()
     }
 
+    /**
+     * 把无障碍服务自己升级为前台服务（2026-11-14，Android 17 后台音频强化的应对；
+     * 手法参照 XGesture 的常驻 OverlayService）。
+     *
+     * 背景：Android 17 起系统音频框架要求「调音量那一刻，App 有可见界面或正在运行
+     * 前台服务（非 SHORT_SERVICE）」，否则 adjustVolume/adjustStreamVolume/setStreamVolume
+     * 全部被静默忽略——vivo X200 Pro（Android 17）绑手势后单击音量键调不了音量的根因之一
+     * （调音量回退链换 API 也救不回，见 adjustVolumeFallbackChain；官方文档无无障碍豁免）。
+     *
+     * 为什么是服务自己前台化而非独立陪跑服务：无障碍服务由系统绑定常驻，生命周期天然
+     * 等于「手势开启 = 资格在、关闭 = 注销」，且绑定态服务直接 startForeground 不走
+     * startForegroundService——后者从后台调用会被 ForegroundServiceStartNotAllowedException
+     * 拒（豁免清单不含无障碍服务）。
+     *
+     * 通知可见性：渠道用 IMPORTANCE_NONE——通知不在通知栏显示，但 startForeground 照常
+     * 成功（前台服务必须挂通知是硬规定，IMPORTANCE_NONE 是「挂牌不张挂」的合法形态；
+     * XGesture 同款手法，其 ForegroundNotificationChannels 注释实证）。⚠️ 必须先建渠道并
+     * 回查存在再 startForeground：渠道缺失时 AMS 在 handler 线程异步判非法通知并
+     * killMisbehavingService 强杀进程，外层 try/catch 拦不住（XGesture 踩过的坑）。
+     * targetSdk 34+ 还必须在 startForeground 显式传类型且与 manifest 声明一致（specialUse）。
+     * 整段 try/catch：任何异常只打日志，绝不能崩掉无障碍服务（服务崩溃会连带杀主进程）。
+     * 前台化失败不致命：老系统无此限制照常工作；被 ROM 拒绝时由调音量失效探测
+     * （noteVolumeAdjustResult → 设置页引导卡）兜底。
+     */
+    private fun promoteToForeground() {
+        try {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        FOREGROUND_CHANNEL_ID,
+                        "音量键快捷操作",
+                        NotificationManager.IMPORTANCE_NONE,
+                    ).apply { description = "音量键手势服务运行中（通知不显示，仅供系统放行）" },
+                )
+                if (manager.getNotificationChannel(FOREGROUND_CHANNEL_ID) == null) {
+                    NativeRuntimeLog.log("⚠️ [Accessibility] FGS 通知渠道创建后回查不存在，跳过前台化")
+                    return
+                }
+            }
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, FOREGROUND_CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this).setPriority(Notification.PRIORITY_MIN)
+            }
+            val notification = builder
+                .setContentTitle("声物记 · 音量键快捷操作")
+                .setContentText("运行中")
+                .setSmallIcon(R.mipmap.launcher_icon)
+                .setOngoing(true)
+                .build()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    FOREGROUND_NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                )
+            } else {
+                startForeground(FOREGROUND_NOTIFICATION_ID, notification)
+            }
+            NativeRuntimeLog.log("🔑 [Accessibility] 无障碍服务已前台化（Android 17 音频加固放行门槛）")
+        } catch (e: Exception) {
+            println("⚠️ [Accessibility] startForeground 失败: ${e.message}")
+            NativeRuntimeLog.log("⚠️ [Accessibility] startForeground 失败: ${e.message}")
+        }
+    }
+
+    /**
+     * 合成调音量能力自检（2026-11-14）：服务连上后静默拨一格媒体音量再写回，提前判断
+     * 本 ROM 会不会吞合成调用——否则用户装包后头几次按键全是白按（见 verifyVolumeAdjust）。
+     * vivo 实测：无音量条时合成调用无声无息被吞，系统自己处理物理按键却永远正常，
+     * 所以自检失败就该直接预置放行态。
+     * - 已是放行态 / 媒体正在播放（避免可闻的音量波动）→ 跳过，交给按键探测
+     * - 拨动与还原都用 flags=0，不弹音量条；优先往下拨，万一还原失败也不会突然变吵
+     * - 判定延迟 VOLUME_VERIFY_DELAY_MS：异步落地的 ROM 不能算被拦
+     * - 隔 PROBE_RETRY_DELAY_MS 复测一次，两次都失败才预置放行态（健康 ROM 不该被
+     *   开机瞬间的抖动误切）；还原后再复核并重试写回，最坏只差一格，绝不崩服务
+     */
+    private fun probeVolumeAdjustCapability() {
+        volumeVerifyHandler.postDelayed({ probeVolumeAdjustRound(0) }, PROBE_DELAY_MS)
+    }
+
+    /**
+     * 设置页把调音量方式切回「自动」后立即复检（MainActivity 经静态实例转发）：
+     * 不清旧结果的话「自动」会继续沿用上次自动判定的放行态，用户感受不到切换。
+     */
+    fun reprobeVolumeAdjustCapability() {
+        volumeVerifyHandler.postDelayed({ probeVolumeAdjustRound(0) }, 200L)
+    }
+
+    /** 自检的单轮执行（attempt=0 首测，1 复测；见 probeVolumeAdjustCapability） */
+    private fun probeVolumeAdjustRound(attempt: Int) {
+        try {
+            // 只在「自动」档自检：用户显式选了系统原生/本服务代调就不再改写
+            val mode = getVolumeAdjustMode()
+            if (mode != ADJUST_MODE_AUTO) {
+                NativeRuntimeLog.log("🔑 [Accessibility] 音量能力自检跳过：调音量方式=$mode")
+                probeInProgress = false
+                return
+            }
+            if (probeInProgress) return
+            probeInProgress = true
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (audioManager.isMusicActive) {
+                NativeRuntimeLog.log(
+                    "🔑 [Accessibility] 音量能力自检跳过：媒体正在播放" +
+                        if (attempt > 0) "（复测放弃，留给按键探测）" else ""
+                )
+                probeInProgress = false
+                return
+            }
+            val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            val before = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val probe = when {
+                before > 0 -> before - 1
+                before < max -> before + 1
+                else -> {
+                    probeInProgress = false
+                    return
+                }
+            }
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, probe, 0)
+            volumeVerifyHandler.postDelayed({
+                try {
+                    val after = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    // 无论探针是否落地，都写回原值（探针若迟到落地，下面的复核会补写）
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0)
+                    if (after != before) {
+                        NativeRuntimeLog.log(
+                            "🔑 [Accessibility] 音量能力自检：合成调用可用（$before→$after→$before）" +
+                                if (attempt > 0) "（复测）" else ""
+                        )
+                        // 合成调用可用 = 历史「被拦截」标记（旧版/边界误报留下的）是假信号，
+                        // 顺手撤掉。合成档不走自检（probeVolumeAdjustRound 提前返回），
+                        // 不会误撤用户强制代调下真实成立的引导卡
+                        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        if (prefs.getBoolean(VOLUME_ADJUST_BLOCKED_KEY, false)) {
+                            prefs.edit().putBoolean(VOLUME_ADJUST_BLOCKED_KEY, false).apply()
+                            NativeRuntimeLog.log("🔑 [Accessibility] 音量能力自检通过，撤销历史引导标记")
+                        }
+                        probeInProgress = false
+                    } else if (attempt == 0) {
+                        // 单次失败可能是瞬时状态（开机、音频设备切换中）：复测再定
+                        NativeRuntimeLog.log(
+                            "⚠️ [Accessibility] 音量能力自检首测失败，${PROBE_RETRY_DELAY_MS}ms 后复测"
+                        )
+                        volumeVerifyHandler.postDelayed(
+                            { probeVolumeAdjustRound(1) },
+                            PROBE_RETRY_DELAY_MS,
+                        )
+                    } else {
+                        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                            .putBoolean(PASSTHROUGH_KEY, true)
+                            .putBoolean(VOLUME_ADJUST_BLOCKED_KEY, false)
+                            .apply()
+                        probeInProgress = false
+                        NativeRuntimeLog.log(
+                            "⚠️ [Accessibility] 音量能力自检：两次均被静默吞，已预置放行式调音量" +
+                                "（${currentAdjustRoutingLabel(true)}）"
+                        )
+                    }
+                    volumeVerifyHandler.postDelayed({
+                        try {
+                            val restored = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                            if (restored != before) {
+                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0)
+                                NativeRuntimeLog.log(
+                                    "⚠️ [Accessibility] 音量能力自检还原未生效，已重试写回 $restored → $before"
+                                )
+                            }
+                        } catch (e: Exception) {
+                            println("⚠️ [Accessibility] 音量能力自检还原复核失败: ${e.message}")
+                        }
+                    }, VOLUME_VERIFY_DELAY_MS / 2)
+                } catch (e: Exception) {
+                    probeInProgress = false
+                    println("⚠️ [Accessibility] 音量能力自检判定失败: ${e.message}")
+                }
+            }, VOLUME_VERIFY_DELAY_MS)
+        } catch (e: Exception) {
+            probeInProgress = false
+            NativeRuntimeLog.log("⚠️ [Accessibility] 音量能力自检失败: ${e.message}")
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
         NativeRuntimeLog.init(this)
+        // Android 17 后台音频强化的放行门槛（2026-11-14，详见 promoteToForeground）：
+        // 必须赶在任何音量键事件到来之前完成，排在服务初始化最前
+        promoteToForeground()
+        // 连接时先记一条当前路径（2026-11-15 用户要求）：自动档自检随后可能
+        // 改写「实际」，前后两条日志连起来看就是一次切换的完整证据链
+        NativeRuntimeLog.log(
+            "🔑 [Accessibility] 服务已连接：${currentAdjustRoutingLabel(isPassthroughVolumeEnabled())}" +
+                "（自动档自检可能随后改写）"
+        )
+        // 合成调音量能力自检：提前识别「吞合成调用」的 ROM，避免装包后头几次按键白按
+        probeVolumeAdjustCapability()
         // 三星等 ROM 可能忽略 XML 中的 flagRequestFilterKeyEvents，需代码中再次请求
         serviceInfo = serviceInfo.apply {
             flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS

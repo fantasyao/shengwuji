@@ -23,6 +23,7 @@ void main() {
     void Function()? onDismissed,
     void Function()? onSwipeCollapse,
     SwipeDismissDirection dismissDirection = SwipeDismissDirection.left,
+    Future<bool> Function()? onDismissIntercept,
   }) async {
     // 逻辑分辨率 400×800（dpr=1）：全宽模式阈值 = 400×0.5 = 200，
     // 自适应宽（卡片 100）阈值 = 100×0.5 = 50
@@ -43,6 +44,7 @@ void main() {
               onDismissed: onDismissed ?? () {},
               onSwipeCollapse: onSwipeCollapse,
               dismissDirection: dismissDirection,
+              onDismissIntercept: onDismissIntercept,
               child: Container(
                 key: childKey,
                 width: 100,
@@ -316,5 +318,131 @@ void main() {
 
     expect(collapsed, isTrue, reason: '左缘停靠时朝停靠边缘（左）快滑转发收起');
     expect(dismissed, isFalse);
+  });
+
+  // ── 划走拦截钩子（悬浮窗两段式滑动删除，2026-10-30）──
+  // 钩子是异步的（调用方要现场 reload prefs），松手后先 pump 一拍让
+  // Future 落地，再 pumpAndSettle 走完弹回/划出动画
+
+  testWidgets('钩子返回 true：划走被拦下，卡片弹回原位且不调 onDismissed', (tester) async {
+    var dismissed = false;
+    var interceptCalls = 0;
+    await pumpCard(
+      tester,
+      fullWidth: false,
+      onDismissed: () => dismissed = true,
+      onDismissIntercept: () async {
+        interceptCalls++;
+        return true; // 第一次划走 → 拦
+      },
+    );
+
+    final topLeftBefore = tester.getTopLeft(find.byKey(childKey));
+    final gesture = await press(tester);
+    await gesture.moveBy(const Offset(-10, 0)); // 热身（消费为 dragStart）
+    await gesture.moveBy(const Offset(-60, 0)); // 累计 60 ≥ 阈值 50
+    await gesture.up();
+    await tester.pump(); // 让拦截 Future 落地
+    await tester.pumpAndSettle(); // 弹回动画走完
+
+    expect(interceptCalls, 1);
+    expect(dismissed, isFalse, reason: '被拦下即不视为划走完成');
+    expect(find.byKey(childKey), findsOneWidget, reason: '卡片不 shrink，留在原处');
+    expect(tester.getTopLeft(find.byKey(childKey)), topLeftBefore);
+  });
+
+  testWidgets('钩子返回 false：照常划走（第二次划走真删）', (tester) async {
+    var dismissed = false;
+    await pumpCard(
+      tester,
+      fullWidth: false,
+      onDismissed: () => dismissed = true,
+      onDismissIntercept: () async => false,
+    );
+
+    final gesture = await press(tester);
+    await gesture.moveBy(const Offset(-10, 0));
+    await gesture.moveBy(const Offset(-60, 0));
+    await gesture.up();
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(dismissed, isTrue);
+    expect(find.byKey(childKey), findsNothing);
+  });
+
+  testWidgets('两段式：同一张卡第一次拦下、第二次划走放行', (tester) async {
+    var dismissed = false;
+    var armed = false;
+    await pumpCard(
+      tester,
+      fullWidth: false,
+      onDismissed: () => dismissed = true,
+      // 模拟调用方（OverlayHome）的确认态：首次拦下并置位，之后放行
+      onDismissIntercept: () async {
+        if (armed) return false;
+        armed = true;
+        return true;
+      },
+    );
+
+    Future<void> swipeAway() async {
+      final gesture = await press(tester);
+      await gesture.moveBy(const Offset(-10, 0));
+      await gesture.moveBy(const Offset(-60, 0));
+      await gesture.up();
+      await tester.pump();
+      await tester.pumpAndSettle();
+    }
+
+    await swipeAway();
+    expect(armed, isTrue);
+    expect(dismissed, isFalse, reason: '第一次只是进确认态');
+    expect(find.byKey(childKey), findsOneWidget);
+
+    await swipeAway();
+    expect(dismissed, isTrue, reason: '第二次划走完成删除');
+    expect(find.byKey(childKey), findsNothing);
+  });
+
+  testWidgets('钩子抛异常按放行处理（退化为历史单次划走，卡片不停半途）', (tester) async {
+    var dismissed = false;
+    await pumpCard(
+      tester,
+      fullWidth: false,
+      onDismissed: () => dismissed = true,
+      onDismissIntercept: () async => throw StateError('prefs 读取失败'),
+    );
+
+    final gesture = await press(tester);
+    await gesture.moveBy(const Offset(-10, 0));
+    await gesture.moveBy(const Offset(-60, 0));
+    await gesture.up();
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(dismissed, isTrue);
+  });
+
+  testWidgets('未达阈值时不询问钩子（拦不拦只在真要划走时判定）', (tester) async {
+    var interceptCalls = 0;
+    await pumpCard(
+      tester,
+      fullWidth: false,
+      onDismissIntercept: () async {
+        interceptCalls++;
+        return true;
+      },
+    );
+
+    final gesture = await press(tester);
+    await gesture.moveBy(const Offset(-10, 0));
+    await gesture.moveBy(const Offset(-20, 0)); // 累计 20 < 阈值 50
+    await gesture.up();
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(interceptCalls, 0);
+    expect(find.byKey(childKey), findsOneWidget);
   });
 }

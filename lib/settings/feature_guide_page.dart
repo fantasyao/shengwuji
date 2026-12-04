@@ -4,11 +4,6 @@ import 'package:flutter/services.dart';
 import '../theme/app_theme_extension.dart';
 import 'settings_widgets.dart';
 
-/// 「功能说明」二级页：按页面 / 使用场景整理全量功能与常用说法。
-///
-/// 与随手记里的内置说明卡片互补：说明卡是日记行，可能被用户删除且旧文案
-/// 不会随版本更新；本页是常驻入口，升级用户也能随时查到最新说法。
-/// 内容改动需同步 test/feature_guide_page_test.dart 的关键词断言。
 class FeatureGuidePage extends StatelessWidget {
   const FeatureGuidePage({super.key});
 
@@ -88,8 +83,9 @@ class FeatureGuidePage extends StatelessWidget {
           icon: Icons.swipe_left_alt,
           title: '归档与恢复',
           body:
-              '把活跃笔记向左滑会归档，归档后可恢复；已归档的笔记再向左滑则彻底删除。'
-              '卡片上的圆圈也可以归档 / 恢复。',
+              '页面顶部分「活跃 / 已归档」两个标签，默认在活跃。活跃笔记向左滑会归档，'
+              '卡片上的圆圈也可以归档 / 恢复；切到「已归档」看归档过的笔记，按归档时间排列'
+              '（最近归档的排最上），已归档的笔记再向左滑才是彻底删除。',
         ),
         _GuideItem(
           icon: Icons.filter_alt_outlined,
@@ -112,8 +108,11 @@ class FeatureGuidePage extends StatelessWidget {
           title: '导出到文件夹（推荐 Obsidian）',
           body:
               '点右上角的下载按钮，把还没导出的活跃笔记写成 Markdown 文件、存进你选择的文件夹；'
-              '长按下载按钮可以重新选目录并重新导出全部。推荐直接选 Obsidian 仓库文件夹，'
-              '导出后就能在 Obsidian 里按文件浏览。',
+              '长按下载按钮可以重新选目录并重新导出全部。选好目录后就不用管了：之后新记的笔记'
+              '（悬浮窗里记的也算）会自动写成 md 文件，文件名带内容标题和日期，图片和录音附件'
+              '跟着一起进文件夹。归档或删除的笔记会自动搬进文件夹里的「声物记归档」子文件夹并打上'
+              '「已归档 / 已删除」标记，根目录永远只剩活跃内容；想彻底清掉，去 Obsidian 里清空那个'
+              '子文件夹就行。推荐直接选 Obsidian 仓库文件夹，导出完就能在 Obsidian 里浏览。',
         ),
         _GuideItem(
           icon: Icons.smart_toy_outlined,
@@ -123,9 +122,26 @@ class FeatureGuidePage extends StatelessWidget {
               '「设置 → AI 应用分享」可换内置应用，也能添加手机里任意已安装的 AI 应用（最多 3 个）。',
         ),
         _GuideItem(
+          icon: Icons.image_outlined,
+          title: '生成分享图片',
+          body:
+              '卡片底部的 AI 对话按钮：点一下跳转 AI 应用，长按则把这条笔记生成一张适合发朋友圈 /'
+              ' 小红书的分享图片。预览页上方点模板名换款式（白纸黑字 / 场记板 / 时段色卡 3 款），'
+              '笔记里的图片会一起排进去，待办清单显示成打勾框；点「保存图片」存进相册，点空白处关闭。'
+              '悬浮窗展开卡的 AI 按钮长按同样有效。',
+        ),
+        _GuideItem(
           icon: Icons.keyboard_alt_outlined,
           title: '上滑新建文本笔记',
           body: '按住底部麦克风圆钮向上滑，拉出「Aa」标记后松手，会新建一条空白文本笔记，直接打字，无需语音。',
+        ),
+        _GuideItem(
+          icon: Icons.check_box_outlined,
+          title: '手动记待办',
+          body:
+              '编辑笔记时点底部的 ☑ 按钮插入一行待办，保存后每行前面变成小方框：点一下打勾、再点取消。'
+              '悬浮窗展开卡的编辑底条也有同一个 ☑ 按钮；悬浮窗列表的收起卡上会显示「还有几件没做完」'
+              '的数字角标。',
         ),
         _GuideItem(
           icon: Icons.alarm,
@@ -166,7 +182,15 @@ class FeatureGuidePage extends StatelessWidget {
           title: '卡片归档 / 删除',
           body:
               '把卡片朝屏幕内侧滑走（默认右缘停靠时是左滑）会归档；点卡片顶部的圆圈也能归档，归档后再点圆圈恢复。'
-              '在「设置 → 悬浮窗」开启「滑动直接删除笔记」后，滑走 = 直接删除，删除后 3 秒内可点「撤销」。',
+              '在「设置 → 悬浮窗」开启「滑动直接删除笔记」后，滑走 = 删除：第一下滑走先进入「再滑一次确认」'
+              '状态，再滑一下才真删，防手滑；删除后 3 秒内可点「撤销」。',
+        ),
+        _GuideItem(
+          icon: Icons.push_pin_outlined,
+          title: '长按箭头置顶',
+          body:
+              '悬浮窗列表里，长按收起卡片右上角的小箭头，这条笔记就置顶：排到最上面，右端带红色小尖角标记；'
+              '再长按一次取消置顶。',
         ),
         _GuideItem(
           icon: Icons.swap_vert,
@@ -186,7 +210,8 @@ class FeatureGuidePage extends StatelessWidget {
           title: '悬浮窗语音录音',
           body:
               '展开面板顶部有录音按钮，点一下开始录音；面板收成一颗录音胶囊，点胶囊右端的停止按钮即停止并转写，'
-              '结果直接存成一条笔记。很适合边走边说、不需要打开 app。'
+              '结果直接存成一条笔记。很适合边走边说、不需要打开 app。录音时胶囊里有一条跟着声音跳动的声纹，'
+              '一眼确认正在录；胶囊黑色 / 蓝色两种配色在「设置 → 悬浮窗 → 录音胶囊配色」里换。'
               '录音时如果说的内容以「搜索」开头（如「搜索明天天气」），'
               '转写后会直接打开浏览器搜索，这条笔记仍然会保存。',
         ),
@@ -268,6 +293,15 @@ class FeatureGuidePage extends StatelessWidget {
           icon: Icons.offline_bolt_outlined,
           title: '完全离线',
           body: '语音识别模型内置在手机里，录音和转写都在本地完成，不联网、不上传任何内容。',
+        ),
+        _GuideItem(
+          icon: Icons.cloud_outlined,
+          title: '在线识别（可选）',
+          body:
+              '默认就是上面的全离线。想要识别更准，可在「设置 → 在线识别」打开并填入服务商的 API Key'
+              '（页面上有「怎么获取」的引导，支持腾讯云）。开启后短录音和长录音自动分开走最合适的接口，'
+              '一条路失败自动换另一条；设置页能看到本月用量（识别次数 + 时长）。悬浮窗录音同样生效。'
+              '注意：开启后录音会上传给你填的服务商去识别，不开启就一直完全离线。',
         ),
         _GuideItem(
           icon: Icons.spellcheck,

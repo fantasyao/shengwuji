@@ -1,0 +1,213 @@
+{
+  "demo": false,
+  "product": "声物记 · 产品宣传片",
+  "style": "repo",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "duration": 60,
+  "repo": "S:/codeproject/my_first_app",
+  "audioRequired": true,
+  "sfxRequired": true,
+  "typography": {
+    "mode": "bilingual",
+    "zhFont": "LXGWWenKaiMonoGBScreen",
+    "enFont": "Georgia",
+    "zhStyle": "serif",
+    "exceptionReason": "用户选择 repo 风格；中文标题沿用产品自带的霞鹜文楷（Kai 体），以保持与 App 界面一致，非默认无衬线。"
+  },
+  "audio": {
+    "ducking": {
+      "enabled": true
+    },
+    "music": {
+      "file": "assets/music.wav",
+      "gain": 0.62
+    },
+    "beatGrid": {
+      "bpm": 96,
+      "offset": 0
+    },
+    "cues": [
+      {"at": 2.4, "actionId": "hook-press", "file": "assets/sfx/pop.wav", "gain": 1.6, "role": "sfx", "kind": "pop", "syncOffset": 0},
+      {"at": 3.4, "actionId": "hook-note", "file": "assets/sfx/typing.wav", "gain": 1.5, "role": "sfx", "kind": "typing", "syncOffset": 0},
+      {"at": 8.2, "actionId": "brand-arcs", "file": "assets/sfx/sweep.wav", "gain": 1.2, "role": "sfx", "kind": "sweep", "syncOffset": 0},
+      {"at": 14.0, "actionId": "capsule-open", "file": "assets/sfx/whoosh.wav", "gain": 1.5, "role": "sfx", "kind": "whoosh", "syncOffset": 0},
+      {"at": 15.8, "actionId": "capsule-card", "file": "assets/sfx/pop.wav", "gain": 1.6, "role": "sfx", "kind": "pop", "syncOffset": 0},
+      {"at": 19.0, "actionId": "capsule-alarm", "file": "assets/sfx/ding-dong.wav", "gain": 1.4, "role": "sfx", "kind": "ding-dong", "syncOffset": 0},
+      {"at": 23.3, "actionId": "items-toggle", "file": "assets/sfx/toggle.wav", "gain": 1.8, "role": "sfx", "kind": "toggle", "syncOffset": 0},
+      {"at": 25.6, "actionId": "items-save", "file": "assets/sfx/click.wav", "gain": 1.8, "role": "sfx", "kind": "click", "syncOffset": 0},
+      {"at": 26.8, "actionId": "items-second", "file": "assets/sfx/click-alt.wav", "gain": 1.8, "role": "sfx", "kind": "click", "syncOffset": 0},
+      {"at": 29.2, "actionId": "items-query", "file": "assets/sfx/success.wav", "gain": 1.5, "role": "sfx", "kind": "success", "syncOffset": 0},
+      {"at": 33.7, "actionId": "offline-toggle", "file": "assets/sfx/toggle.wav", "gain": 1.8, "role": "sfx", "kind": "toggle", "syncOffset": 0},
+      {"at": 35.5, "actionId": "offline-chip", "file": "assets/sfx/sweep.wav", "gain": 1.2, "role": "sfx", "kind": "sweep", "syncOffset": 0},
+      {"at": 37.8, "actionId": "offline-done", "file": "assets/sfx/success.wav", "gain": 1.5, "role": "sfx", "kind": "success", "syncOffset": 0},
+      {"at": 42.5, "actionId": "obsidian-enter", "file": "assets/sfx/whoosh.wav", "gain": 1.4, "role": "sfx", "kind": "whoosh", "syncOffset": 0},
+      {"at": 46.8, "actionId": "obsidian-file", "file": "assets/sfx/click.wav", "gain": 1.8, "role": "sfx", "kind": "click", "syncOffset": 0},
+      {"at": 49.2, "actionId": "obsidian-graph", "file": "assets/sfx/resolve.wav", "gain": 1.4, "role": "sfx", "kind": "resolve", "syncOffset": 0},
+      {"at": 52.9, "actionId": "recap-1", "file": "assets/sfx/click.wav", "gain": 1.7, "role": "sfx", "kind": "click", "syncOffset": 0},
+      {"at": 54.1, "actionId": "recap-2", "file": "assets/sfx/click-alt.wav", "gain": 1.7, "role": "sfx", "kind": "click", "syncOffset": 0},
+      {"at": 55.3, "actionId": "recap-3", "file": "assets/sfx/pop.wav", "gain": 1.7, "role": "sfx", "kind": "pop", "syncOffset": 0},
+      {"at": 58.2, "actionId": "close-logo", "file": "assets/sfx/ding-dong.wav", "gain": 1.4, "role": "sfx", "kind": "ding-dong", "syncOffset": 0}
+    ]
+  },
+  "shots": [
+    {
+      "id": "hook",
+      "start": 0,
+      "end": 7.5,
+      "type": "title",
+      "headlineEn": "Catch the thought.",
+      "headline": "一闪而过的，接住它",
+      "description": "脑子里刚冒出的念头，按住说一句，就变成一条笔记。",
+      "descriptionAt": 0,
+      "claim": false,
+      "source": [],
+      "plainExplanation": "说一句话就能把当下的想法存成笔记，不用打开 App 再打字。",
+      "actions": [
+        {"id": "hook-title", "at": 0.4, "action": "标题逐字落位", "soundRequired": false},
+        {"id": "hook-idea", "at": 1.2, "action": "一句想法浮现又散开", "soundRequired": false},
+        {"id": "hook-press", "at": 2.4, "action": "胶囊被按住", "soundRequired": true},
+        {"id": "hook-note", "at": 3.4, "action": "蓝色笔记卡片成形并写入文字", "soundRequired": true}
+      ],
+      "component": null
+    },
+    {
+      "id": "brand",
+      "start": 7.5,
+      "end": 12.5,
+      "type": "title",
+      "headlineEn": "Shengwuji",
+      "headline": "声音落下，东西有记",
+      "description": "声物记：完全离线的语音随手记，也能用语音管理物品位置。",
+      "descriptionAt": 0.6,
+      "claim": false,
+      "source": [],
+      "plainExplanation": "产品名与三件事：离线识别、悬浮随手记、本地笔记库。",
+      "actions": [
+        {"id": "brand-arcs", "at": 0.7, "action": "三道声波弧从图标扩散", "soundRequired": true},
+        {"id": "brand-name", "at": 1.1, "action": "中文名逐字上浮", "soundRequired": false},
+        {"id": "brand-pillars", "at": 2.4, "action": "三枚定位标签出现", "soundRequired": false}
+      ],
+      "component": null
+    },
+    {
+      "id": "capsule",
+      "start": 12.5,
+      "end": 22.5,
+      "type": "detail",
+      "headlineEn": "Any screen. Just speak.",
+      "headline": "任何界面，按住说一句",
+      "description": "长按音量键呼出悬浮窗，说完即走；识别到「周六晚上八点」，一键写入系统日历。",
+      "descriptionAt": 1.0,
+      "claim": true,
+      "source": ["repo:README.md:10", "repo:README.md:24", "repo:README.md:26"],
+      "plainExplanation": "在看别的页面时长按音量键，悬浮窗弹出，说一句就存成笔记；说出的时间可以写入系统日历。",
+      "actions": [
+        {"id": "capsule-enter", "at": 0, "action": "胶囊形状遮罩推进阅读页面", "soundRequired": false},
+        {"id": "capsule-open", "at": 1.5, "action": "悬浮窗把手向左滑，面板展开", "soundRequired": true},
+        {"id": "capsule-card", "at": 3.3, "action": "第一张蓝色卡片展开，时间高亮", "soundRequired": true},
+        {"id": "capsule-alarm", "at": 6.5, "action": "点击闹钟按钮，系统日历确认条弹出", "soundRequired": true}
+      ],
+      "component": "src/ui/OverlayPanel.jsx"
+    },
+    {
+      "id": "items",
+      "start": 22.5,
+      "end": 32.5,
+      "type": "detail",
+      "headlineEn": "Ask where it is.",
+      "headline": "东西放哪儿，问一句",
+      "description": "说「洗发露在 3 号箱子」，自动拆成物品和位置；问「电风扇在哪」，直接给出去处。",
+      "descriptionAt": 1.0,
+      "claim": true,
+      "source": ["repo:README.md:46", "repo:README.md:47", "repo:README.md:57"],
+      "plainExplanation": "录一句话就把物品和位置分开存好；找东西时直接问，答案显示在清单上方。",
+      "actions": [
+        {"id": "items-enter", "at": 0, "action": "三只标号收纳箱与清单面板升起", "soundRequired": false},
+        {"id": "items-toggle", "at": 0.8, "action": "搬家模式开关打开", "soundRequired": true},
+        {"id": "items-save", "at": 3.1, "action": "洗发露一行落入 3 号箱", "soundRequired": true},
+        {"id": "items-second", "at": 4.3, "action": "牙刷一行落入厨房小推车", "soundRequired": true},
+        {"id": "items-query", "at": 6.7, "action": "语音查询电风扇，答案卡翻出", "soundRequired": true},
+        {"id": "items-handsfree", "at": 8.0, "action": "「双手不用碰手机」标签浮起", "soundRequired": false}
+      ],
+      "component": "src/ui/ItemsBoard.jsx"
+    },
+    {
+      "id": "offline",
+      "start": 32.5,
+      "end": 42.5,
+      "type": "detail",
+      "headlineEn": "On-device. No cloud.",
+      "headline": "识别在手机里完成",
+      "description": "SenseVoice 模型内置在 APK 里，飞行模式也能识别；录音和笔记不上传。",
+      "descriptionAt": 1.0,
+      "claim": true,
+      "source": ["repo:README.md:4", "repo:README.md:8"],
+      "plainExplanation": "语音识别在手机内部完成，断网也能用，录音和文字不会发到服务器。",
+      "actions": [
+        {"id": "offline-enter", "at": 0, "action": "白闪后切深海底，手机剖面入画", "soundRequired": false},
+        {"id": "offline-toggle", "at": 1.2, "action": "飞行模式开关拨到开", "soundRequired": true},
+        {"id": "offline-chip", "at": 3.0, "action": "机身内芯片亮起，声波流入", "soundRequired": true},
+        {"id": "offline-done", "at": 5.3, "action": "数据环闭合，云图标被划掉", "soundRequired": true}
+      ],
+      "component": "src/ui/OfflinePhone.jsx"
+    },
+    {
+      "id": "obsidian",
+      "start": 42.5,
+      "end": 52.5,
+      "type": "detail",
+      "headlineEn": "Into your vault.",
+      "headline": "写完，就在你的笔记库里",
+      "description": "笔记导出成 Markdown，录音和图片一起带上；绑定文件夹，直接写进 Obsidian。",
+      "descriptionAt": 1.0,
+      "claim": true,
+      "source": ["repo:README.md:72", "repo:README.md:74"],
+      "plainExplanation": "笔记会变成 .md 文件写进你指定的文件夹，录音和图片作为附件一起放进去，用 Obsidian 直接打开。",
+      "actions": [
+        {"id": "obsidian-enter", "at": 0, "action": "硬切入暖纸面，标题与卡片在切点已就位", "soundRequired": true},
+        {"id": "obsidian-open", "at": 1.1, "action": "Markdown 正文逐行写进卡片", "soundRequired": false},
+        {"id": "obsidian-file", "at": 4.3, "action": "卡片折叠成 md 文件并飞进归档夹", "soundRequired": true},
+        {"id": "obsidian-graph", "at": 6.7, "action": "文件夹里的笔记节点与连线亮起", "soundRequired": true}
+      ],
+      "component": "src/ui/VaultBoard.jsx"
+    },
+    {
+      "id": "recap",
+      "start": 52.5,
+      "end": 57.5,
+      "type": "title",
+      "headlineEn": "Three things less forgotten.",
+      "headline": "一天里，少忘三件事",
+      "description": "随手记、找东西、写进笔记库。",
+      "descriptionAt": 0.4,
+      "claim": false,
+      "source": [],
+      "plainExplanation": "三张日卡片对应三种用法：随手记下想法、查物品位置、把笔记写进本地库。",
+      "actions": [
+        {"id": "recap-1", "at": 0.4, "action": "09:12 随手记卡片弹起", "soundRequired": true},
+        {"id": "recap-2", "at": 1.6, "action": "14:30 找东西卡片弹起", "soundRequired": true},
+        {"id": "recap-3", "at": 2.8, "action": "21:40 进笔记库卡片弹起", "soundRequired": true}
+      ],
+      "component": null
+    },
+    {
+      "id": "close",
+      "start": 57.5,
+      "end": 60,
+      "type": "end",
+      "headlineEn": "Speak. It stays.",
+      "headline": "说一句，就不怕忘",
+      "description": "完全离线 · 数据只在你的设备里",
+      "descriptionAt": 0.3,
+      "claim": false,
+      "source": [],
+      "plainExplanation": "产品名与一句话收尾；完全离线，数据留在本机。",
+      "actions": [
+        {"id": "close-logo", "at": 0.7, "action": "图标与名字落定", "soundRequired": true}
+      ],
+      "component": null
+    }
+  ]
+}

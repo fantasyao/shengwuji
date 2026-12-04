@@ -1,12 +1,11 @@
 import '../app_logger.dart';
 import 'package:flutter/services.dart';
 
-/// 单个图标包定义
 class IconPack {
   final String id;
   final String name;
-  final int backgroundColor; // 0xFF...... 格式
-  final int foregroundColor; // UI 预览用（资源里已染色）
+  final int backgroundColor;
+  final int foregroundColor;
   final bool isPro;
   const IconPack({
     required this.id,
@@ -17,7 +16,6 @@ class IconPack {
   });
 }
 
-/// 4 套图标包注册表
 class IconPacks {
   static const defaultPack = IconPack(
     id: 'default',
@@ -57,16 +55,9 @@ class IconPacks {
   }
 }
 
-/// MethodChannel 包装
-///
-/// ⚠️ 切换后 APP 进程会被系统杀死（1-3 秒内），调用方应在 UI 上提示用户"应用会短暂重启"。
 class IconPackSwitcher {
   static const _channel = MethodChannel('com.shengwuji.app/app');
 
-  /// 切换到指定图标包
-  ///
-  /// [packId] "default" / "warm" / "festive" / "minimal"
-  /// 返回 true 如果原生层成功执行（不代表进程不会死）
   static Future<bool> switchTo(String packId) async {
     try {
       final r = await _channel.invokeMethod<bool>('setIconPack', {
@@ -79,10 +70,6 @@ class IconPackSwitcher {
     }
   }
 
-  /// 查询当前图标包 ID
-  ///
-  /// 从原生层 `getComponentEnabledSetting` 读取，
-  /// 不依赖 SharedPreferences（系统 ComponentEnabledSetting 才是真正状态源）。
   static Future<String> getCurrentPackId() async {
     try {
       return await _channel.invokeMethod<String>('getCurrentIconPack') ??

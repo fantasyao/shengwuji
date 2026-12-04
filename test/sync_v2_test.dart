@@ -15,6 +15,7 @@ V2Note note(
   String? mark,
   bool archived = false,
   bool locked = false,
+  bool pinned = false,
   int? sortOrder,
   List<dynamic> tags = const [],
   List<V2Attachment> attachments = const [],
@@ -27,6 +28,7 @@ V2Note note(
   mark: mark,
   archived: archived,
   locked: locked,
+  pinned: pinned,
   sortOrder: sortOrder,
   tags: tags,
   attachments: attachments,
@@ -44,6 +46,7 @@ void main() {
         mark: 'urgent',
         archived: true,
         locked: true,
+        pinned: true,
         sortOrder: -3,
         rev: 7,
         tags: [
@@ -61,7 +64,10 @@ void main() {
             sortOrder: 2,
           ),
         ],
-        extras: const {'pc_only': 'keep-me', 'nested': {'x': 1}},
+        extras: const {
+          'pc_only': 'keep-me',
+          'nested': {'x': 1},
+        },
       );
 
       final encoded = encodeNotesV2(
@@ -82,6 +88,7 @@ void main() {
       expect(back.mark, 'urgent');
       expect(back.archived, isTrue);
       expect(back.locked, isTrue);
+      expect(back.pinned, isTrue);
       expect(back.sortOrder, -3);
       expect(back.rev, 7);
       expect(back.tags, source.tags);
@@ -103,8 +110,16 @@ void main() {
         'format': 'shengwuji.notes',
         'version': 2,
         'notes': [
-          {'uuid': 'ok', 'content': '好的', 'created_at': '2026-10-20T09:00:00.000Z'},
-          {'uuid': '', 'content': '缺身份', 'created_at': '2026-10-20T09:00:00.000Z'},
+          {
+            'uuid': 'ok',
+            'content': '好的',
+            'created_at': '2026-10-20T09:00:00.000Z',
+          },
+          {
+            'uuid': '',
+            'content': '缺身份',
+            'created_at': '2026-10-20T09:00:00.000Z',
+          },
           {'uuid': 'no-time', 'content': '缺时间'},
           'not-a-map',
         ],
@@ -146,28 +161,75 @@ void main() {
 
     test('载荷指纹：tags 字段与 extras.tags 两种形态一致（电脑端兼容）', () {
       final withTagsField = note('n', tags: ['tag-a']);
-      final withLegacyExtras = note('n', extras: {'tags': ['tag-a']});
+      final withLegacyExtras = note(
+        'n',
+        extras: {
+          'tags': ['tag-a'],
+        },
+      );
       expect(withTagsField.payloadHash, withLegacyExtras.payloadHash);
 
       // updated_at / rev 是诊断字段，不参与指纹；内容/标注/排序参与
+      expect(note('n').payloadHash, note('n', updatedAt: 999999).payloadHash);
       expect(
         note('n').payloadHash,
-        note('n', updatedAt: 999999).payloadHash,
+        isNot(note('n', content: '改过').payloadHash),
       );
-      expect(note('n').payloadHash, isNot(note('n', content: '改过').payloadHash));
       expect(note('n').payloadHash, isNot(note('n', mark: 'task').payloadHash));
       expect(note('n').payloadHash, isNot(note('n', sortOrder: 1).payloadHash));
+      // 置顶位（v21）参与指纹：置顶变化在远端能被基线哈希判为变更
+      expect(note('n').payloadHash, isNot(note('n', pinned: true).payloadHash));
+    });
+
+    test('置顶位（v21）：宽容解码 + 与电脑端 SyncNote.payloadHash 同算法', () {
+      // 宽容解码：bool/1 兼容；旧版电脑端无此字段（或挪进 extras）→ false
+      final parsed = parseNotesV2(
+        jsonEncode({
+          'version': 2,
+          'notes': [
+            {
+              'uuid': 'p1',
+              'content': '置顶',
+              'created_at': '2026-11-08T09:00:00.000Z',
+              'pinned': 1,
+            },
+            {
+              'uuid': 'p2',
+              'content': '旧版对端',
+              'created_at': '2026-11-08T09:00:00.000Z',
+            },
+          ],
+        }),
+      );
+      expect(parsed.notes[0].pinned, isTrue);
+      expect(parsed.notes[1].pinned, isFalse);
+
+      // 指纹常量 = 电脑端同一规范笔记算出的值（shengwuji_desktop
+      // sync_codec_test 同名用例），两端算法必须逐位一致——任何一端
+      // 改动哈希字段清单而不同步另一端，此用例先红
+      expect(
+        note(
+          'n1',
+          content: '置顶同步',
+          createdAt: 1700000000000,
+          updatedAt: 1700000001000,
+          pinned: true,
+        ).payloadHash,
+        'fe80791d003b2f2c808af7e680ba976b870c195779a1217a5a578b7bbdab6d8a',
+      );
     });
   });
 
   group('v2 墓碑编解码', () {
     test('round-trip 保留非 note 条目与顶层未知字段', () {
       final encoded = encodeTombstonesV2(
-        tombstones: const [
-          V2Tombstone(uuid: 'n1', deletedAtMs: 2000, rev: 2),
-        ],
+        tombstones: const [V2Tombstone(uuid: 'n1', deletedAtMs: 2000, rev: 2)],
         preservedRows: const [
-          {'entity': 'item', 'uuid': 'i1', 'deleted_at': '2026-10-20T09:00:00Z'},
+          {
+            'entity': 'item',
+            'uuid': 'i1',
+            'deleted_at': '2026-10-20T09:00:00Z',
+          },
         ],
         topExtras: const {'future_field': 1},
         nowMs: 3000,
@@ -185,7 +247,11 @@ void main() {
           'version': 2,
           'tombstones': [
             {'entity': 'note', 'uuid': 'bad'},
-            {'entity': 'note', 'uuid': '', 'deleted_at': '2026-10-20T09:00:00Z'},
+            {
+              'entity': 'note',
+              'uuid': '',
+              'deleted_at': '2026-10-20T09:00:00Z',
+            },
           ],
         }),
       );
@@ -344,9 +410,7 @@ void main() {
       );
       expect(out.notes['n1']!.content, '电脑改过');
       expect(out.conflictCopies, 1);
-      final copy = out.notes.values.singleWhere(
-        (item) => item.uuid != 'n1',
-      );
+      final copy = out.notes.values.singleWhere((item) => item.uuid != 'n1');
       expect(copy.content, '手机改过');
       expect(copy.extras['conflict_of'], 'n1');
       expect(copy.archived, isFalse);
@@ -505,7 +569,10 @@ void main() {
       final meta = {
         'rev': 5,
         'tags_json': jsonEncode(['tag-a']),
-        'extras_json': jsonEncode({'pc_only': 1, 'tags': ['stale']}),
+        'extras_json': jsonEncode({
+          'pc_only': 1,
+          'tags': ['stale'],
+        }),
         'attachments_json': jsonEncode([
           {
             'uuid': 'old-audio',
@@ -560,6 +627,27 @@ void main() {
       expect(back.updatedAtMs, 333);
     });
 
+    test('置顶位（v21）：本地行 ↔ v2 笔记双向携带，归档行落库侧清 0', () {
+      // 本地行 → 载荷：置顶随行上云
+      final loaded = noteFromDiaryRow({
+        'sync_uuid': 'n3',
+        'content': '置顶笔记',
+        'created_at': '2026-11-08T08:00:00.000',
+        'is_archived': 0,
+        'is_pinned': 1,
+        'updated_at': 444,
+      });
+      expect(loaded.pinned, isTrue);
+      // 载荷 → 本地行：置顶落 is_pinned 列
+      final row = diaryRowFromV2Note(loaded);
+      expect(row['is_pinned'], 1);
+      // 归档行落库侧清 0（对齐「归档即清出排序域」）
+      final archivedRow = diaryRowFromV2Note(
+        note('n4', archived: true, pinned: true),
+      );
+      expect(archivedRow['is_pinned'], 0);
+    });
+
     test('meta 为空（首次接 v2）用远端同 uuid 记录做 seed，本机录音仍优先', () {
       final seed = V2Note(
         uuid: 'n2',
@@ -585,19 +673,16 @@ void main() {
         ],
         extras: const {'pc_only': 1},
       );
-      final back = noteFromDiaryRow(
-        {
-          'sync_uuid': 'n2',
-          'content': '手机正文',
-          'created_at': '2026-10-20T09:00:00.000',
-          'audio_path': '/data/record/new.m4a',
-          'duration': 2,
-          'is_archived': 0,
-          'is_locked': 0,
-          'updated_at': 2000,
-        },
-        seed: seed,
-      );
+      final back = noteFromDiaryRow({
+        'sync_uuid': 'n2',
+        'content': '手机正文',
+        'created_at': '2026-10-20T09:00:00.000',
+        'audio_path': '/data/record/new.m4a',
+        'duration': 2,
+        'is_archived': 0,
+        'is_locked': 0,
+        'updated_at': 2000,
+      }, seed: seed);
       expect(back.tags, ['tag-a']);
       expect(back.extras, {'pc_only': 1});
       expect(back.rev, 6);
@@ -610,7 +695,6 @@ void main() {
         'remote-image',
       );
     });
-
 
     test('diaryRowFromV2Note：本地时间无 Z、时长转秒、归档行无排序', () {
       final v2 = note(
@@ -648,19 +732,16 @@ void main() {
   group('sameJsonContent 通用比较', () {
     test('对象键序与嵌套差异不算变更', () {
       expect(
-        sameJsonContent({
-          'a': 1,
-          'b': {
-            'x': 1,
-            'y': 2,
+        sameJsonContent(
+          {
+            'a': 1,
+            'b': {'x': 1, 'y': 2},
           },
-        }, {
-          'b': {
-            'y': 2,
-            'x': 1,
+          {
+            'b': {'y': 2, 'x': 1},
+            'a': 1,
           },
-          'a': 1,
-        }),
+        ),
         isTrue,
       );
     });

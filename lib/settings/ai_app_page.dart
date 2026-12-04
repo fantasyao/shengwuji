@@ -6,10 +6,6 @@ import '../ai_app_model.dart';
 import 'settings_widgets.dart';
 import '../theme/app_theme_extension.dart';
 
-/// 「AI 应用分享」二级页（zcode: 2026-09 设置页下沉——原主页单选列表整体搬入，
-/// prefs key 'selected_ai_app' 与日记分享跳转读取方不变；
-/// 2026-09 底部 + 号支持添加任意已安装应用为跳转目标，上限 AIApp.maxCustomApps=3，
-/// 自定义列表存 prefs 'custom_ai_apps'，跳转侧 diary_tab._shareToAI 走 resolveAppById）
 class AIAppPage extends StatefulWidget {
   const AIAppPage({super.key});
 
@@ -44,7 +40,6 @@ class _AIAppPageState extends State<AIAppPage> {
     await prefs.setString('selected_ai_app', appId);
     setState(() => _selectedAIAppId = appId);
 
-    // 显示保存成功提示（内置 findById，自定义从已加载列表取）
     if (mounted) {
       final matches = _customApps.where((a) => a.id == appId).toList();
       final app =
@@ -58,7 +53,6 @@ class _AIAppPageState extends State<AIAppPage> {
     }
   }
 
-  /// 删除自定义应用；若删的正是当前选中项，选中态回落默认 ChatGPT
   Future<void> _removeCustomApp(AIApp app) async {
     await AIApp.removeCustomApp(app);
     if (_selectedAIAppId == app.id) {
@@ -76,7 +70,6 @@ class _AIAppPageState extends State<AIAppPage> {
     }
   }
 
-  /// 底部 + 号：满员拦截，否则弹出应用选择器，选中后写入自定义列表
   Future<void> _addCustomApp() async {
     if (_customApps.length >= AIApp.maxCustomApps) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -145,13 +138,11 @@ class _AIAppPageState extends State<AIAppPage> {
                   style: TextStyle(fontSize: 14, color: ext.textHint),
                 ),
                 const SizedBox(height: 16),
-                // 单选列表（内置 + 自定义）
                 ...allSelectable.map((app) {
                   final isCustom = app.id.startsWith('custom_');
                   return _buildAppRow(ext, app, isCustom);
                 }),
                 const SizedBox(height: 8),
-                // 分隔线 + 底部添加入口（最多 3 个，满员置灰）
                 Divider(height: 1, color: ext.divider),
                 const SizedBox(height: 8),
                 InkWell(
@@ -202,7 +193,6 @@ class _AIAppPageState extends State<AIAppPage> {
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
         child: Row(
           children: [
-            // 单选圆圈
             Container(
               width: 22,
               height: 22,
@@ -219,17 +209,14 @@ class _AIAppPageState extends State<AIAppPage> {
                   : null,
             ),
             const SizedBox(width: 12),
-            // 图标
             Text(app.icon, style: const TextStyle(fontSize: 24)),
             const SizedBox(width: 12),
-            // 名称
             Expanded(
               child: Text(
                 app.name,
                 style: TextStyle(fontSize: 16, color: ext.textPrimary),
               ),
             ),
-            // 自定义应用显示包名 + 删除按钮；内置显示 URL 提示
             if (isCustom) ...[
               Flexible(
                 child: Text(
@@ -260,15 +247,12 @@ class _AIAppPageState extends State<AIAppPage> {
   }
 }
 
-/// 选择器条目数据（Kotlin getInstalledApps 返回的 Map 转出）
 class _InstalledApp {
   final String appName;
   final String packageName;
   const _InstalledApp(this.appName, this.packageName);
 }
 
-/// 应用选择器底部弹窗：搜索过滤 + 真实图标懒加载；
-/// 内置列表与已添加的自定义应用不重复出现
 class _AppPickerSheet extends StatefulWidget {
   const _AppPickerSheet();
 
@@ -281,8 +265,8 @@ class _AppPickerSheetState extends State<_AppPickerSheet>
   static const _channel = MethodChannel('com.shengwuji.app/app');
 
   final TextEditingController _searchCtrl = TextEditingController();
-  final Map<String, Uint8List?> _iconCache = {}; // null = 加载失败，不再重试
-  List<_InstalledApp>? _apps; // null = 加载中
+  final Map<String, Uint8List?> _iconCache = {};
+  List<_InstalledApp>? _apps;
   bool _loadFailed = false;
   String _query = '';
 
@@ -300,9 +284,6 @@ class _AppPickerSheetState extends State<_AppPickerSheet>
     super.dispose();
   }
 
-  // zcode: 首装首次查询应用列表时，MIUI 等 ROM 在 ROM 层弹「读取应用列表」权限弹窗并返回空
-  // （QUERY_ALL_PACKAGES 是 normal 权限装即授，但 ROM 二次管控；权限弹窗只压 app 到
-  // inactive，抽屉不销毁），授权回来不会重新 initState，故列表为空时趁 resumed 自动重查
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _apps != null && _apps!.isEmpty) {
@@ -353,7 +334,6 @@ class _AppPickerSheetState extends State<_AppPickerSheet>
     return _iconCache[packageName];
   }
 
-  /// 过滤：搜索词（名称/包名不区分大小写）+ 排除内置与已添加的自定义应用
   List<_InstalledApp> _filtered(List<_InstalledApp> apps) {
     final excludePackages = {...AIApp.allApps.map((a) => a.packageName)};
     final q = _query.trim().toLowerCase();
@@ -365,8 +345,6 @@ class _AppPickerSheetState extends State<_AppPickerSheet>
     }).toList();
   }
 
-  /// 空态三分支：查询失败可重试 / 查到 0 个（ROM 权限拦截的兜底，resumed 自动重查
-  /// 万一仍为空时给手动出口）可重试 / 有数据但搜索词过滤后无匹配
   Widget _buildEmptyState(AppThemeExtension ext) {
     final String message;
     final bool showRetry;
@@ -494,7 +472,6 @@ class _AppPickerSheetState extends State<_AppPickerSheet>
   }
 }
 
-/// 应用图标：异步加载 PNG 字节，失败/未加载显示通用占位
 class _AppIcon extends StatelessWidget {
   final String packageName;
   final Future<Uint8List?> Function(String) loader;

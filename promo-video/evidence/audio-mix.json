@@ -1,0 +1,580 @@
+{
+  "planSha256": "a2267fe51031d72ecd0d7e6e9c34dcd6db43e76029990873aab2ca6542764408",
+  "music": {
+    "file": "assets/music.wav",
+    "gain": 0.62,
+    "sha256": "a60010c1015a229909742373513388d100fd50ad66d17d0e13fa81e368bb02fa"
+  },
+  "cues": [
+    {
+      "at": 2.4,
+      "actionId": "hook-press",
+      "file": "assets/sfx/pop.wav",
+      "gain": 1.6,
+      "role": "sfx",
+      "kind": "pop",
+      "syncOffset": 0,
+      "sha256": "ea11b896eb402c995a63f01ff298f0def88deed0ce96d37eb5f52d266b654dc9"
+    },
+    {
+      "at": 3.4,
+      "actionId": "hook-note",
+      "file": "assets/sfx/typing.wav",
+      "gain": 1.5,
+      "role": "sfx",
+      "kind": "typing",
+      "syncOffset": 0,
+      "sha256": "e0494ffecdd4a637ac582cbf7407fcbdea62320a5c67d1106c9e12e77324e9d1"
+    },
+    {
+      "at": 8.2,
+      "actionId": "brand-arcs",
+      "file": "assets/sfx/sweep.wav",
+      "gain": 1.2,
+      "role": "sfx",
+      "kind": "sweep",
+      "syncOffset": 0,
+      "sha256": "0314aeff52ddc02f88cdf855d66c579f2b93312709dd9c49b6ea63dc7cbb4078"
+    },
+    {
+      "at": 14.0,
+      "actionId": "capsule-open",
+      "file": "assets/sfx/whoosh.wav",
+      "gain": 1.5,
+      "role": "sfx",
+      "kind": "whoosh",
+      "syncOffset": 0,
+      "sha256": "1e7e24117c5b226510e2e9bb438055f5a84bcb7cc97ca2a5938e8f280937a193"
+    },
+    {
+      "at": 15.8,
+      "actionId": "capsule-card",
+      "file": "assets/sfx/pop.wav",
+      "gain": 1.6,
+      "role": "sfx",
+      "kind": "pop",
+      "syncOffset": 0,
+      "sha256": "ea11b896eb402c995a63f01ff298f0def88deed0ce96d37eb5f52d266b654dc9"
+    },
+    {
+      "at": 19.0,
+      "actionId": "capsule-alarm",
+      "file": "assets/sfx/ding-dong.wav",
+      "gain": 1.4,
+      "role": "sfx",
+      "kind": "ding-dong",
+      "syncOffset": 0,
+      "sha256": "57e3aa7d7001b2320bcdf05eb036b4e320ede132b48703518e46db5933f18399"
+    },
+    {
+      "at": 23.3,
+      "actionId": "items-toggle",
+      "file": "assets/sfx/toggle.wav",
+      "gain": 1.8,
+      "role": "sfx",
+      "kind": "toggle",
+      "syncOffset": 0,
+      "sha256": "509be1af88150e4acf3c273ae29ab404027876fb61d705de5f21d7a62b99d6b6"
+    },
+    {
+      "at": 25.6,
+      "actionId": "items-save",
+      "file": "assets/sfx/click.wav",
+      "gain": 1.8,
+      "role": "sfx",
+      "kind": "click",
+      "syncOffset": 0,
+      "sha256": "8cb3444a4ab4640a7417dcb539a556bd10c697b19869c17c3d4289a4c1eebc13"
+    },
+    {
+      "at": 26.8,
+      "actionId": "items-second",
+      "file": "assets/sfx/click-alt.wav",
+      "gain": 1.8,
+      "role": "sfx",
+      "kind": "click",
+      "syncOffset": 0,
+      "sha256": "7700032cc4caa89af1b41e407bf60e48f07e4d4f69e372ef78df0632666fb527"
+    },
+    {
+      "at": 29.2,
+      "actionId": "items-query",
+      "file": "assets/sfx/success.wav",
+      "gain": 1.5,
+      "role": "sfx",
+      "kind": "success",
+      "syncOffset": 0,
+      "sha256": "91522be11e71b96367384523bc578eea1f70d93485647b77a22777eb41969ccc"
+    },
+    {
+      "at": 33.7,
+      "actionId": "offline-toggle",
+      "file": "assets/sfx/toggle.wav",
+      "gain": 1.8,
+      "role": "sfx",
+      "kind": "toggle",
+      "syncOffset": 0,
+      "sha256": "509be1af88150e4acf3c273ae29ab404027876fb61d705de5f21d7a62b99d6b6"
+    },
+    {
+      "at": 35.5,
+      "actionId": "offline-chip",
+      "file": "assets/sfx/sweep.wav",
+      "gain": 1.2,
+      "role": "sfx",
+      "kind": "sweep",
+      "syncOffset": 0,
+      "sha256": "0314aeff52ddc02f88cdf855d66c579f2b93312709dd9c49b6ea63dc7cbb4078"
+    },
+    {
+      "at": 37.8,
+      "actionId": "offline-done",
+      "file": "assets/sfx/success.wav",
+      "gain": 1.5,
+      "role": "sfx",
+      "kind": "success",
+      "syncOffset": 0,
+      "sha256": "91522be11e71b96367384523bc578eea1f70d93485647b77a22777eb41969ccc"
+    },
+    {
+      "at": 42.5,
+      "actionId": "obsidian-enter",
+      "file": "assets/sfx/whoosh.wav",
+      "gain": 1.4,
+      "role": "sfx",
+      "kind": "whoosh",
+      "syncOffset": 0,
+      "sha256": "1e7e24117c5b226510e2e9bb438055f5a84bcb7cc97ca2a5938e8f280937a193"
+    },
+    {
+      "at": 46.8,
+      "actionId": "obsidian-file",
+      "file": "assets/sfx/click.wav",
+      "gain": 1.8,
+      "role": "sfx",
+      "kind": "click",
+      "syncOffset": 0,
+      "sha256": "8cb3444a4ab4640a7417dcb539a556bd10c697b19869c17c3d4289a4c1eebc13"
+    },
+    {
+      "at": 49.2,
+      "actionId": "obsidian-graph",
+      "file": "assets/sfx/resolve.wav",
+      "gain": 1.4,
+      "role": "sfx",
+      "kind": "resolve",
+      "syncOffset": 0,
+      "sha256": "10986e5676fd4a404c27463066253a7f0dd1176bdf2e33551430370394e11116"
+    },
+    {
+      "at": 52.9,
+      "actionId": "recap-1",
+      "file": "assets/sfx/click.wav",
+      "gain": 1.7,
+      "role": "sfx",
+      "kind": "click",
+      "syncOffset": 0,
+      "sha256": "8cb3444a4ab4640a7417dcb539a556bd10c697b19869c17c3d4289a4c1eebc13"
+    },
+    {
+      "at": 54.1,
+      "actionId": "recap-2",
+      "file": "assets/sfx/click-alt.wav",
+      "gain": 1.7,
+      "role": "sfx",
+      "kind": "click",
+      "syncOffset": 0,
+      "sha256": "7700032cc4caa89af1b41e407bf60e48f07e4d4f69e372ef78df0632666fb527"
+    },
+    {
+      "at": 55.3,
+      "actionId": "recap-3",
+      "file": "assets/sfx/pop.wav",
+      "gain": 1.7,
+      "role": "sfx",
+      "kind": "pop",
+      "syncOffset": 0,
+      "sha256": "ea11b896eb402c995a63f01ff298f0def88deed0ce96d37eb5f52d266b654dc9"
+    },
+    {
+      "at": 58.2,
+      "actionId": "close-logo",
+      "file": "assets/sfx/ding-dong.wav",
+      "gain": 1.4,
+      "role": "sfx",
+      "kind": "ding-dong",
+      "syncOffset": 0,
+      "sha256": "57e3aa7d7001b2320bcdf05eb036b4e320ede132b48703518e46db5933f18399"
+    }
+  ],
+  "master": {
+    "file": "assets/master.wav",
+    "sha256": "893a1829cd7adf188fc68919c983e733d6a541eaff81e2682d376f1fab62eb40"
+  },
+  "sfxStem": {
+    "file": "assets/sfx-stem.wav",
+    "sha256": "8e6b536663f5b702f7b249a93febc6ea97152418202cf6f67a73793b401d0794"
+  },
+  "musicStem": {
+    "file": "assets/music-ducked.wav",
+    "sha256": "1a803422c90d292a9747abd92333c4947ab44609c22ebc1072708348e042d8b1"
+  },
+  "ducking": {
+    "method": "cue-envelope",
+    "windows": [
+      {
+        "actionId": "hook-press",
+        "kind": "pop",
+        "start": 2.36,
+        "attackEnd": 2.4,
+        "holdEnd": 2.52,
+        "end": 2.76,
+        "db": 3.5
+      },
+      {
+        "actionId": "hook-note",
+        "kind": "typing",
+        "start": 3.36,
+        "attackEnd": 3.4,
+        "holdEnd": 3.75,
+        "end": 4.0,
+        "db": 2.5
+      },
+      {
+        "actionId": "brand-arcs",
+        "kind": "sweep",
+        "start": 8.16,
+        "attackEnd": 8.2,
+        "holdEnd": 8.399999999999999,
+        "end": 8.749999999999998,
+        "db": 4
+      },
+      {
+        "actionId": "capsule-open",
+        "kind": "whoosh",
+        "start": 13.96,
+        "attackEnd": 14.0,
+        "holdEnd": 14.16,
+        "end": 14.46,
+        "db": 4
+      },
+      {
+        "actionId": "capsule-card",
+        "kind": "pop",
+        "start": 15.760000000000002,
+        "attackEnd": 15.8,
+        "holdEnd": 15.92,
+        "end": 16.16,
+        "db": 3.5
+      },
+      {
+        "actionId": "capsule-alarm",
+        "kind": "ding-dong",
+        "start": 18.96,
+        "attackEnd": 19.0,
+        "holdEnd": 19.45,
+        "end": 19.849999999999998,
+        "db": 6
+      },
+      {
+        "actionId": "items-toggle",
+        "kind": "toggle",
+        "start": 23.26,
+        "attackEnd": 23.3,
+        "holdEnd": 23.42,
+        "end": 23.66,
+        "db": 3
+      },
+      {
+        "actionId": "items-save",
+        "kind": "click",
+        "start": 25.560000000000002,
+        "attackEnd": 25.6,
+        "holdEnd": 25.700000000000003,
+        "end": 25.900000000000002,
+        "db": 3
+      },
+      {
+        "actionId": "items-second",
+        "kind": "click",
+        "start": 26.76,
+        "attackEnd": 26.8,
+        "holdEnd": 26.900000000000002,
+        "end": 27.1,
+        "db": 3
+      },
+      {
+        "actionId": "items-query",
+        "kind": "success",
+        "start": 29.16,
+        "attackEnd": 29.2,
+        "holdEnd": 29.55,
+        "end": 29.900000000000002,
+        "db": 5
+      },
+      {
+        "actionId": "offline-toggle",
+        "kind": "toggle",
+        "start": 33.660000000000004,
+        "attackEnd": 33.7,
+        "holdEnd": 33.82,
+        "end": 34.06,
+        "db": 3
+      },
+      {
+        "actionId": "offline-chip",
+        "kind": "sweep",
+        "start": 35.46,
+        "attackEnd": 35.5,
+        "holdEnd": 35.7,
+        "end": 36.050000000000004,
+        "db": 4
+      },
+      {
+        "actionId": "offline-done",
+        "kind": "success",
+        "start": 37.76,
+        "attackEnd": 37.8,
+        "holdEnd": 38.15,
+        "end": 38.5,
+        "db": 5
+      },
+      {
+        "actionId": "obsidian-enter",
+        "kind": "whoosh",
+        "start": 42.46,
+        "attackEnd": 42.5,
+        "holdEnd": 42.66,
+        "end": 42.959999999999994,
+        "db": 4
+      },
+      {
+        "actionId": "obsidian-file",
+        "kind": "click",
+        "start": 46.76,
+        "attackEnd": 46.8,
+        "holdEnd": 46.9,
+        "end": 47.1,
+        "db": 3
+      },
+      {
+        "actionId": "obsidian-graph",
+        "kind": "resolve",
+        "start": 49.160000000000004,
+        "attackEnd": 49.2,
+        "holdEnd": 49.75,
+        "end": 50.2,
+        "db": 5
+      },
+      {
+        "actionId": "recap-1",
+        "kind": "click",
+        "start": 52.86,
+        "attackEnd": 52.9,
+        "holdEnd": 53.0,
+        "end": 53.2,
+        "db": 3
+      },
+      {
+        "actionId": "recap-2",
+        "kind": "click",
+        "start": 54.06,
+        "attackEnd": 54.1,
+        "holdEnd": 54.2,
+        "end": 54.400000000000006,
+        "db": 3
+      },
+      {
+        "actionId": "recap-3",
+        "kind": "pop",
+        "start": 55.26,
+        "attackEnd": 55.3,
+        "holdEnd": 55.419999999999995,
+        "end": 55.66,
+        "db": 3.5
+      },
+      {
+        "actionId": "close-logo",
+        "kind": "ding-dong",
+        "start": 58.160000000000004,
+        "attackEnd": 58.2,
+        "holdEnd": 58.650000000000006,
+        "end": 59.050000000000004,
+        "db": 6
+      }
+    ],
+    "overlap": "deepest-envelope-wins"
+  },
+  "timing": [
+    {
+      "actionId": "hook-press",
+      "fileStart": 2.4,
+      "audibleLandmark": 2.4,
+      "actionTime": 2.4,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "hook-note",
+      "fileStart": 3.4,
+      "audibleLandmark": 3.4,
+      "actionTime": 3.4,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "brand-arcs",
+      "fileStart": 8.2,
+      "audibleLandmark": 8.2,
+      "actionTime": 8.2,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "capsule-open",
+      "fileStart": 14.0,
+      "audibleLandmark": 14.0,
+      "actionTime": 14.0,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "capsule-card",
+      "fileStart": 15.8,
+      "audibleLandmark": 15.8,
+      "actionTime": 15.8,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "capsule-alarm",
+      "fileStart": 19.0,
+      "audibleLandmark": 19.0,
+      "actionTime": 19.0,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "items-toggle",
+      "fileStart": 23.3,
+      "audibleLandmark": 23.3,
+      "actionTime": 23.3,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "items-save",
+      "fileStart": 25.6,
+      "audibleLandmark": 25.6,
+      "actionTime": 25.6,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "items-second",
+      "fileStart": 26.8,
+      "audibleLandmark": 26.8,
+      "actionTime": 26.8,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "items-query",
+      "fileStart": 29.2,
+      "audibleLandmark": 29.2,
+      "actionTime": 29.2,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "offline-toggle",
+      "fileStart": 33.7,
+      "audibleLandmark": 33.7,
+      "actionTime": 33.7,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "offline-chip",
+      "fileStart": 35.5,
+      "audibleLandmark": 35.5,
+      "actionTime": 35.5,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "offline-done",
+      "fileStart": 37.8,
+      "audibleLandmark": 37.8,
+      "actionTime": 37.8,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "obsidian-enter",
+      "fileStart": 42.5,
+      "audibleLandmark": 42.5,
+      "actionTime": 42.5,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "obsidian-file",
+      "fileStart": 46.8,
+      "audibleLandmark": 46.8,
+      "actionTime": 46.8,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "obsidian-graph",
+      "fileStart": 49.2,
+      "audibleLandmark": 49.2,
+      "actionTime": 49.2,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "recap-1",
+      "fileStart": 52.9,
+      "audibleLandmark": 52.9,
+      "actionTime": 52.9,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "recap-2",
+      "fileStart": 54.1,
+      "audibleLandmark": 54.1,
+      "actionTime": 54.1,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "recap-3",
+      "fileStart": 55.3,
+      "audibleLandmark": 55.3,
+      "actionTime": 55.3,
+      "errorFrames": 0.0
+    },
+    {
+      "actionId": "close-logo",
+      "fileStart": 58.2,
+      "audibleLandmark": 58.2,
+      "actionTime": 58.2,
+      "errorFrames": 0.0
+    }
+  ],
+  "warnings": [],
+  "normalization": {
+    "requested": "linear",
+    "normalization_type": "linear",
+    "measurement": {
+      "input_i": "-20.85",
+      "input_tp": "-7.40",
+      "input_lra": "3.40",
+      "input_thresh": "-30.88",
+      "output_i": "-15.93",
+      "output_tp": "-2.52",
+      "output_lra": "3.40",
+      "output_thresh": "-25.95",
+      "normalization_type": "dynamic",
+      "target_offset": "-0.07"
+    },
+    "output": {
+      "input_i": "-20.87",
+      "input_tp": "-7.40",
+      "input_lra": "3.30",
+      "input_thresh": "-30.89",
+      "output_i": "-16.02",
+      "output_tp": "-2.55",
+      "output_lra": "3.30",
+      "output_thresh": "-26.04",
+      "normalization_type": "linear",
+      "target_offset": "0.02"
+    }
+  },
+  "listeningStatus": "Not auditioned by script; listen to isolated SFX, final mix and encoded MP4."
+}

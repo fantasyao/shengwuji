@@ -1,31 +1,14 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-/// 截图附件云同步（双向，见 docs/architecture/cloud-sync.md）。
-///
-/// 图片本体复用电脑端既有的内容寻址资产目录
-/// `v2/assets/<sha 前两位>/<sha256>.<ext>`；本文件维护根目录的
-/// `image_index.json`，把笔记 sync_uuid 映射到图片 sha 与格式。
-///
-/// 一条笔记可以有多张图：手机自拍截图（diary.image_path，最多一张）与
-/// 电脑端笔记里的图片附件（可多张），各自以「设备」身份发布条目。索引按
-/// (note_uuid, device_id, sha256) 唯一、position 决定展示顺序；每台设备
-/// 只负责替换/移除自己写的条目，不碰其他设备的图片。
-
-/// 云端图片协议版本（与电脑端 v2/manifest.json 对齐）。远端要求的最低
-/// 读取版本更高时跳过截图同步，绝不按旧规则写新命名空间。
 const int kImageSyncProtocolVersion = 2;
 
-/// 单次同步上传/下载图片上限（张）。坚果云免费版 600 请求/30 分钟；
-/// 首次同步几十张截图 = 每张 1 PUT/GET + 1 次索引读写，分批留出余量。
 const int kImageSyncBatchLimit = 80;
 
-/// 与电脑端一致的图片大小上限（超过会被桌面端拒收）
 const int kMaxSyncedImageBytes = 20 * 1024 * 1024;
 
 final RegExp _shaPattern = RegExp(r'^[0-9a-f]{64}$');
 
-/// 一条截图索引：某台设备为某条笔记保存的图片。
 class ImageSyncEntry {
   const ImageSyncEntry({
     required this.noteUuid,
@@ -39,30 +22,21 @@ class ImageSyncEntry {
     this.source = '',
   });
 
-  /// 日记 sync_uuid（跨端身份）
   final String noteUuid;
 
-  /// 写入该条目的设备（手机 device_id）；只有本机可以替换/移除
   final String deviceId;
 
-  /// 图片内容哈希（小写 64 位十六进制）
   final String sha256;
 
-  /// 云端文件名 = `<sha256>.<ext>`（电脑端按同规则推导资产路径）
   final String name;
 
   final String mimeType;
   final int byteSize;
 
-  /// 写入时间（UTC ISO）。同设备同笔记的旧版本条目用它比新旧
   final String updatedAt;
 
-  /// 同一笔记内的展示顺序（0 起，小在前）；缺省 0 兼容旧索引
   final int position;
 
-  /// 发布方类型：'' / 'mobile' = 手机截图，'desktop' = 电脑端图片附件。
-  /// 手机端只做原样透传（回写索引时不能丢，否则电脑端会把它当手机图
-  /// 重复挂接）
   final String source;
 
   bool get isValid =>
@@ -71,11 +45,8 @@ class ImageSyncEntry {
       isSafeImageName(name) &&
       name.contains('.');
 
-  /// 图片本体在云端的相对路径（`v2/assets/<前两位>/<sha>.<ext>`）
-  String get remotePath =>
-      'v2/assets/${sha256.substring(0, 2)}/$name';
+  String get remotePath => 'v2/assets/${sha256.substring(0, 2)}/$name';
 
-  /// 索引唯一键：同设备同一张图为一条，position 可随重排更新
   String get key => '$noteUuid\u0000$deviceId\u0000$sha256';
 
   Map<String, dynamic> toJson() => {
@@ -113,23 +84,18 @@ class ImageSyncEntry {
   }
 }
 
-/// 远端文件名安全性：只放行纯文件名，防索引被写坏后拼接路径逃出
-/// `v2/assets` 目录。
 bool isSafeImageName(String name) =>
     name.isNotEmpty &&
     !name.contains('/') &&
     !name.contains('\\') &&
     !name.contains('..');
 
-/// 远端/本地文件名统一收敛成 basename
 String safeImageName(String value) {
   final normalized = value.trim().replaceAll(r'\', '/');
   final last = normalized.split('/').last;
   return last.replaceAll(RegExp(r'[\x00-\x1f]'), '').trim();
 }
 
-/// 解析 image_index.json；顶层不是数组（或 JSON 坏）返回 null，调用方
-/// 必须把 null 当成「索引不可用」而不是「空索引」，否则会误删本机条目。
 List<ImageSyncEntry>? tryDecodeImageEntries(String raw) {
   try {
     final decoded = jsonDecode(raw);
@@ -140,8 +106,6 @@ List<ImageSyncEntry>? tryDecodeImageEntries(String raw) {
   }
 }
 
-/// 编码索引：按 (note_uuid, device_id, position, sha256) 排序，避免顺序
-/// 抖动导致每轮都重传。
 String encodeImageEntries(List<ImageSyncEntry> entries) {
   final sorted = List<ImageSyncEntry>.from(entries)
     ..sort((a, b) {
@@ -155,14 +119,6 @@ String encodeImageEntries(List<ImageSyncEntry> entries) {
   return jsonEncode([for (final entry in sorted) entry.toJson()]);
 }
 
-/// 合并远端索引与本地索引。
-///
-/// - 其他设备写的条目（可多条）原样保留；
-/// - 本机写过的条目：笔记仍在本地 → 由本次本地图片替换/移除
-///   （[keepOwnFor] 里的笔记例外：本轮上传失败或超限，保留旧条目，
-///   避免电脑端丢失上一张还能用的图）；
-/// - 笔记在本地已不存在 → 保留旧条目（P1 删除不跨端，不能让本机
-///   删笔记把电脑端还挂着的图摘掉）。
 List<ImageSyncEntry> mergeImageIndex({
   required List<ImageSyncEntry> remote,
   required List<ImageSyncEntry> local,
@@ -190,7 +146,6 @@ List<ImageSyncEntry> mergeImageIndex({
   return byKey.values.toList(growable: false);
 }
 
-/// 一条待下载的图片：笔记 sync_uuid（落库时定位笔记）+ 来源设备 + 云端文件
 typedef PendingImageDownload = ({
   String noteUuid,
   String deviceId,
@@ -199,14 +154,6 @@ typedef PendingImageDownload = ({
   int position,
 });
 
-/// 计算本次待下载的图片。
-///
-/// - 只处理笔记仍在本地、未命中墓碑的条目；
-/// - 其他设备的条目：本地还没下载过同 (note, device, sha) 就排队，
-///   电脑端新增/替换/多张都会补下来；
-/// - 本机条目：仅当本机截图丢失（[notesWithOwnImage] 不含该笔记）时，
-///   取 updated_at 最新的一条恢复 image_path，其余忽略。
-/// 返回 (本批, 剩余未排入数)。
 (List<PendingImageDownload>, int) planImageDownloads({
   required List<ImageSyncEntry> remote,
   required String deviceId,
@@ -268,8 +215,6 @@ typedef PendingImageDownload = ({
 int _updatedAtMs(ImageSyncEntry entry) =>
     DateTime.tryParse(entry.updatedAt)?.millisecondsSinceEpoch ?? 0;
 
-/// 按文件头识别图片格式（与电脑端 image_payload.dart 同规则）；无法识别
-/// 返回 null。手机截图是 JPEG，其余格式兼容历史/导入数据。
 String? detectImageExtension(Uint8List bytes) {
   if (bytes.length >= 8 &&
       bytes[0] == 0x89 &&

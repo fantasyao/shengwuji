@@ -1,31 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:gal/gal.dart';
 
-/// 图片附件全屏预览层（2026-10-21，2026-10-24 扩展为多图图集）。
-///
-/// 黑底 + 双指缩放（最大 4 倍）+ 右上角关闭；用户要求补上「预览内返回」：
-/// - **单击**：点图片任意位置或黑底关闭（与右上角 ✕ 同语义）
-/// - **右滑**：仅单图时横向拖动超过 [_kSwipeDismissDistance] 关闭；
-///   多图时右滑交给 PageView 翻到上一张
-/// - **左右翻页**：多图用 PageView 切换，底部显示「当前 / 总数」
-///
-/// **删除入口（2026-10-25 用户要求）**：左上角 🗑（与 ✕ 同款命中区），只对
-/// 手机自拍截图生效——[ownImagePath] 为空时整个按钮不渲染（父层：这组图里没有
-/// 本机能删的）。翻到电脑端同步来的那张再点 🗑 走 [onForeignImageTap] 提示，
-/// 不在本机删：图片索引按设备所有权合并，本机摘掉别人的条目会被来源端下轮
-/// 重发布，删不干净（见 cloud-sync.md「删除边界」）。确认态沿用卡片
-/// 「确认删除？✓✗」整行替换先例，只替换左上角那格。
-///
-/// ⚠️ 侧滑用 [Listener] 追踪原始指针，不用外层 GestureDetector 的
-/// onHorizontalDrag：InteractiveViewer 的缩放/平移手势识别器在子层，拖拽
-/// 竞技场会被它截走，外层水平拖拽在真机上收不到事件；原始指针事件不参与
-/// 竞技场，可与缩放/平移共存。放大态（scale > 1）不响应侧滑/翻页——此时
-/// 横向拖动是平移图片，误退出或误翻页会打断查看；多指期间也立即作废滑动
-/// 起点。
-///
-/// 关闭职责交回父层（[onClose]）：预览是 OverlayHome 面板 Stack 的模态层，
-/// 父层清空路径列表即卸载本组件，组件内不持有显隐状态。
 class OverlayImagePreview extends StatefulWidget {
   const OverlayImagePreview({
     super.key,
@@ -37,66 +16,57 @@ class OverlayImagePreview extends StatefulWidget {
     this.onForeignImageTap,
   });
 
-  /// 待展示的图片绝对路径（至少一张；调用方已过滤不存在的文件）
   final List<String> imagePaths;
   final int initialIndex;
   final VoidCallback onClose;
 
-  /// 本机自拍截图路径（= `diary.image_path`）；null 或列表里没有它 = 没有可删
-  /// 的图，左上角删除钮不渲染（主 App 日记页不传，行为与历史一致）
   final String? ownImagePath;
 
-  /// 确认态点 ✓：删除本机截图（写库/删文件/关图集都在父层，本组件不持有数据）
   final VoidCallback? onOwnImageDelete;
 
-  /// 当前页不是本机截图时点 🗑：父层弹「请在电脑端删除」一类提示
   final VoidCallback? onForeignImageTap;
+
+  @visibleForTesting
+  static Future<void> Function(String imagePath)? debugSaveOverride;
 
   @override
   State<OverlayImagePreview> createState() => _OverlayImagePreviewState();
 }
 
-/// 右滑关闭位移阈值（逻辑像素）：约预览宽度的 1/4，兼顾误触与手感
 const double _kSwipeDismissDistance = 88;
 
 class _OverlayImagePreviewState extends State<OverlayImagePreview> {
   late final PageController _pageController;
   final TransformationController _transform = TransformationController();
 
-  /// 当前按下的指针集合：多指（缩放）期间作废侧滑，松完才允许下一次
   final Set<int> _pointers = <int>{};
 
-  /// 单指侧滑起点；null = 本轮不参与侧滑（多指/放大态/未按下）
   Offset? _swipeStart;
 
-  /// 多图翻页起点与位移：PageView 的拖动识别器会被 InteractiveViewer
-  /// 的缩放手势截走（真机实测，panEnabled=false 仍会竞争），翻页改用同一
-  /// 套原始指针跟踪，松手超过阈值后动画切页
   Offset? _pageSwipeStart;
   double _pageSwipeDx = 0;
   double _pageSwipeDy = 0;
 
-  /// 侧滑水平位移（右为正），拖动中实时跟手
   double _swipeDx = 0;
 
   late int _index;
 
-  /// 删除确认态（仅本机截图页可进入）；翻页即作废——确认的是上一页那张
   bool _deleteConfirming = false;
 
-  /// 当前页是否放大（放大时禁用翻页，横向拖动用于平移图片）
   bool _zoomed = false;
+
+  bool _saving = false;
+
+  String? _saveFeedback;
+  Timer? _saveFeedbackTimer;
 
   int get _count => widget.imagePaths.length;
 
-  /// 左上角删除钮是否渲染：父层给了删除回调，且这组图里确有本机自拍截图
-  /// （全是电脑端同步来的图时不给按钮——本机能删的那张不存在）
   bool get _canDeleteOwn =>
       widget.onOwnImageDelete != null &&
       widget.ownImagePath != null &&
       widget.imagePaths.contains(widget.ownImagePath);
 
-  /// 当前页是否本机自拍截图（决定 🗑 进确认态，还是交给父层提示「去电脑端删」）
   bool get _currentIsOwn =>
       _index < _count && widget.imagePaths[_index] == widget.ownImagePath;
 
@@ -122,6 +92,7 @@ class _OverlayImagePreviewState extends State<OverlayImagePreview> {
     _transform.removeListener(_onTransformChanged);
     _transform.dispose();
     _pageController.dispose();
+    _saveFeedbackTimer?.cancel();
     super.dispose();
   }
 
@@ -164,7 +135,6 @@ class _OverlayImagePreviewState extends State<OverlayImagePreview> {
     if (start == null || _pointers.length != 1) return;
     final dx = event.position.dx - start.dx;
     final dy = event.position.dy - start.dy;
-    // 只认右滑且横向占主导：左滑/纵向拖动留给 InteractiveViewer
     if (dx <= 0 || dx.abs() < dy.abs()) {
       _resetSwipeDx();
       return;
@@ -190,7 +160,6 @@ class _OverlayImagePreviewState extends State<OverlayImagePreview> {
     _resetSwipeDx();
   }
 
-  /// 多图翻页阈值（逻辑像素）：太小会让点击抖动误翻页
   static const double _kPageSwipeDistance = 56;
 
   void _finishPageSwipe() {
@@ -221,7 +190,6 @@ class _OverlayImagePreviewState extends State<OverlayImagePreview> {
       widget.onClose();
       return;
     }
-    // 未过阈值：`_swipeStart` 已清空，AnimatedContainer 切回 160ms 回弹
     _resetSwipeDx();
   }
 
@@ -231,17 +199,49 @@ class _OverlayImagePreviewState extends State<OverlayImagePreview> {
   }
 
   void _onPageChanged(int index) {
-    // 翻页后还原缩放，否则上一页的放大态会锁死下一页的翻页手势
     _transform.value = Matrix4.identity();
+    _saveFeedbackTimer?.cancel();
     setState(() {
       _index = index;
       _deleteConfirming = false;
+      _saveFeedback = null;
+      _saving = false;
     });
   }
 
-  /// 顶栏左上角一格：🗑 删除钮 →（在本机截图页点过之后）整格替换成
-  /// 「确认删除？✓✗」——对齐卡片删除确认行的整行替换先例；✗ 只退出确认态，
-  /// 不关预览（关预览仍走右上角 ✕/单击/右滑）
+  Future<void> _saveToGallery() async {
+    if (_saving || _index >= _count) return;
+    final path = widget.imagePaths[_index];
+    setState(() => _saving = true);
+    try {
+      final override = OverlayImagePreview.debugSaveOverride;
+      if (override != null) {
+        await override(path);
+      } else if (await Gal.hasAccess() || await Gal.requestAccess()) {
+        await Gal.putImage(path);
+      } else {
+        print('❌ [OverlayImagePreview] 保存图片被拒：未授权存储权限');
+        _showSaveFeedback('未授权存储权限，无法保存');
+        return;
+      }
+      print('✓ [OverlayImagePreview] 图片已保存到相册: $path');
+      _showSaveFeedback('已保存到相册');
+    } catch (e) {
+      print('❌ [OverlayImagePreview] 保存图片到相册失败: $e');
+      _showSaveFeedback('保存失败，请重试');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _showSaveFeedback(String text) {
+    _saveFeedbackTimer?.cancel();
+    setState(() => _saveFeedback = text);
+    _saveFeedbackTimer = Timer(const Duration(milliseconds: 1800), () {
+      if (mounted) setState(() => _saveFeedback = null);
+    });
+  }
+
   Widget _buildDeleteSlot() {
     if (!_canDeleteOwn) return const SizedBox(width: 48, height: 48);
     if (!_deleteConfirming) {
@@ -267,8 +267,6 @@ class _OverlayImagePreviewState extends State<OverlayImagePreview> {
     );
   }
 
-  /// 顶栏 48×48 图标钮（与右上角 ✕ 同款命中区，opaque 接住点击不冒泡到
-  /// 「单击关闭」的父层 GestureDetector）
   Widget _buildTopButton(IconData icon, VoidCallback? onTap) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -286,7 +284,6 @@ class _OverlayImagePreviewState extends State<OverlayImagePreview> {
       transformationController: _transform,
       minScale: 1,
       maxScale: 4,
-      // 未放大时关掉平移，把横向拖动让给 PageView 翻页；放大后平移优先
       panEnabled: _zoomed,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -302,6 +299,60 @@ class _OverlayImagePreviewState extends State<OverlayImagePreview> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildSaveBar() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: 20,
+            child: _saveFeedback == null
+                ? null
+                : Text(
+                    _saveFeedback!,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.white.withValues(alpha: 0.95),
+                    ),
+                  ),
+          ),
+          GestureDetector(
+            key: const Key('imageSaveButton'),
+            behavior: HitTestBehavior.opaque,
+            onTap: _saving ? null : _saveToGallery,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.save_alt,
+                    size: 18,
+                    color: Colors.white.withValues(alpha: _saving ? 0.5 : 1),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    _saving ? '正在保存…' : '保存到相册',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.white.withValues(alpha: _saving ? 0.5 : 1),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -324,7 +375,6 @@ class _OverlayImagePreviewState extends State<OverlayImagePreview> {
           ),
           SafeArea(
             child: AnimatedContainer(
-              // 拖动中零时长跟手；松手回弹/归位走 easeOut
               duration: _swipeStart == null
                   ? const Duration(milliseconds: 160)
                   : Duration.zero,
@@ -333,7 +383,6 @@ class _OverlayImagePreviewState extends State<OverlayImagePreview> {
               child: Column(
                 children: [
                   Padding(
-                    // 左右各留 4dp：确认行含三个 48 宽命中区，窄屏也不顶边
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -348,9 +397,6 @@ class _OverlayImagePreviewState extends State<OverlayImagePreview> {
                       children: [
                         PageView.builder(
                           controller: _pageController,
-                          // 翻页由外层原始指针跟踪驱动（InteractiveViewer
-                          // 会抢走 PageView 的水平拖动识别器），PageView
-                          // 自身不参与手势竞技场
                           physics: const NeverScrollableScrollPhysics(),
                           itemCount: _count,
                           onPageChanged: _onPageChanged,
@@ -386,6 +432,7 @@ class _OverlayImagePreviewState extends State<OverlayImagePreview> {
                       ],
                     ),
                   ),
+                  _buildSaveBar(),
                 ],
               ),
             ),

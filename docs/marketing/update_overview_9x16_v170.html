@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>声物记 · 1.7.0 更新概览（竖版长图）</title>
+<style>
+@font-face{
+  font-family:'LXGW';
+  src:url('../../assets/LXGWWenKaiMonoGBScreen.ttf') format('truetype');
+  font-weight:400;font-style:normal;font-display:block;
+}
+:root{
+  --teal:#009688; --teal-dark:#00796B; --ink:#0F3B36; --body:#456A63; --muted:#84A29C;
+  --divider:rgba(0,150,136,.14);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#0E1918}
+body{
+  font-family:'LXGW','LXGW WenKai Mono GB Screen','Microsoft YaHei','PingFang SC',sans-serif;
+  -webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;
+  display:flex;justify-content:center;
+}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+.ic{width:22px;height:22px;fill:currentColor;display:block;flex:none}
+
+/* ═══════════ 画布 1080×1920（手机截图竖版） ═══════════ */
+.page{
+  width:1080px;height:1920px;position:relative;overflow:hidden;flex:none;
+  padding:86px 78px 66px;display:flex;flex-direction:column;
+  background:
+    radial-gradient(760px 620px at 92% -4%, rgba(0,150,136,.20), transparent 70%),
+    radial-gradient(680px 560px at -10% 104%, rgba(25,118,210,.10), transparent 72%),
+    linear-gradient(160deg,#F8FDFC 0%,#EBF7F4 52%,#DEEDEB 100%);
+}
+.page::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:radial-gradient(rgba(0,120,110,.05) 1px, transparent 1px);
+  background-size:26px 26px;
+}
+.orb{position:absolute;border-radius:50%;pointer-events:none}
+.o1{width:520px;height:520px;right:-140px;top:-180px;background:radial-gradient(circle,rgba(0,150,136,.20),rgba(0,150,136,0) 68%)}
+.o2{width:440px;height:440px;left:-160px;bottom:-160px;background:radial-gradient(circle,rgba(25,118,210,.14),rgba(25,118,210,0) 70%)}
+.o3{width:300px;height:300px;right:120px;bottom:180px;background:radial-gradient(circle,rgba(46,159,92,.12),rgba(46,159,92,0) 70%)}
+
+/* 顶部 */
+.top{position:relative;z-index:3;display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:14px}
+.brand .logo{
+  width:46px;height:46px;border-radius:14px;display:grid;place-items:center;color:#fff;
+  background:linear-gradient(150deg,#12B5A4,#00796B);
+  box-shadow:0 7px 16px rgba(0,121,107,.30),inset 0 1px 0 rgba(255,255,255,.4);
+}
+.brand .logo .ic{width:26px;height:26px}
+.brandname{font-size:32px;color:var(--ink);font-weight:700;letter-spacing:.07em}
+.ver{
+  display:inline-flex;align-items:center;gap:9px;padding:11px 21px;border-radius:999px;
+  font-size:23px;letter-spacing:.10em;color:var(--teal-dark);
+  background:rgba(255,255,255,.66);border:1px solid rgba(0,150,136,.24);
+}
+.ver i{width:8px;height:8px;border-radius:50%;background:#12B5A4;box-shadow:0 0 0 4px rgba(18,181,164,.16)}
+
+/* 标题区 */
+.head{position:relative;z-index:3;margin-top:64px}
+.step{
+  display:inline-flex;align-items:center;gap:9px;padding:10px 21px;border-radius:999px;
+  font-size:22px;letter-spacing:.10em;color:var(--teal-dark);
+  background:rgba(0,150,136,.10);border:1px solid rgba(0,150,136,.22);
+}
+.step .ic{width:18px;height:18px}
+h1{
+  font-size:96px;line-height:1.14;color:var(--ink);font-weight:700;letter-spacing:.01em;
+  margin-top:24px;
+}
+h1 em{font-style:normal;color:var(--teal-dark)}
+.lead{font-size:30px;line-height:1.65;color:var(--body);margin-top:22px;letter-spacing:.005em}
+
+/* 条目列表 */
+.items{
+  position:relative;z-index:3;list-style:none;flex:1;
+  display:flex;flex-direction:column;gap:18px;margin-top:52px;
+}
+.items li{
+  position:relative;flex:1;display:flex;align-items:center;gap:24px;padding:0 44px 0 36px;
+  border-radius:26px;background:rgba(255,255,255,.78);
+  border:1px solid var(--divider);
+  box-shadow:0 12px 30px rgba(8,45,40,.055);
+}
+.icon{
+  width:88px;height:88px;border-radius:26px;display:grid;place-items:center;flex:none;
+}
+.icon .ic{width:46px;height:46px}
+.it-blue .icon{background:rgba(25,118,210,.11);color:#1565C0}
+.it-purple .icon{background:rgba(174,130,228,.16);color:#8E5BD0}
+.it-red .icon{background:rgba(229,115,115,.15);color:#D66A6A}
+.it-green .icon{background:rgba(46,159,92,.13);color:#2A8F53}
+.it-teal .icon{background:rgba(0,150,136,.12);color:#00796B}
+.it-amber .icon{background:rgba(217,154,27,.16);color:#C08A14}
+.txt{display:flex;align-items:baseline;gap:14px;flex:1;min-width:0}
+h2{font-size:41px;font-weight:700;color:var(--ink);letter-spacing:.01em;flex:none}
+.dash{font-size:27px;color:rgba(15,59,54,.28);flex:none}
+.desc{font-size:27px;line-height:1.5;color:#4A6E67;white-space:nowrap}
+.no{
+  position:absolute;right:26px;top:20px;
+  font-size:32px;font-weight:700;color:rgba(15,59,54,.11);letter-spacing:.04em;
+}
+
+/* 底部提示 */
+.more{
+  position:relative;z-index:3;margin-top:32px;
+  display:flex;align-items:center;justify-content:center;gap:18px;
+  padding:21px 28px;border-radius:999px;
+  background:rgba(0,150,136,.08);border:1px dashed rgba(0,150,136,.34);
+  font-size:27px;color:#2F6B62;letter-spacing:.02em;
+}
+.more b{color:var(--teal-dark);font-weight:700}
+.more .ic{width:24px;height:24px;color:var(--teal-dark);transform:rotate(90deg)}
+.foot{
+  position:relative;z-index:3;margin-top:auto;padding-top:36px;
+  display:flex;align-items:center;justify-content:center;gap:14px;
+  font-size:22px;color:#8FA9A3;letter-spacing:.10em;
+}
+.foot i{width:36px;height:1px;background:rgba(15,59,54,.14)}
+</style>
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95c-.32-1.25-.78-2.45-1.38-3.56 1.84.63 3.37 1.91 4.33 3.56zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2 0 .68.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56-1.84-.63-3.37-1.9-4.33-3.56zm2.95-8H5.08c.96-1.66 2.49-2.93 4.33-3.56C8.81 5.55 8.35 6.75 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2 0-.68.07-1.35.16-2h4.68c.09.65.16 1.32.16 2 0 .68-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95c-.96 1.65-2.49 2.93-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2 0-.68-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M7 18h2V6H7v12zm4 4h2V2h-2v20zm-8-8h2v-4H3v4zm12 4h2V6h-2v12zm4-8v4h2v-4h-2z"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><path d="M20 2H4c-1 0-2 .9-2 2v3.01c0 .72.43 1.34 1 1.69V20c0 1.1 1.1 2 2 2h14c.9 0 2-.9 2-2V8.7c.57-.35 1-.97 1-1.69V4c0-1.1-1-2-2-2zm-5 12H9v-2h6v2zm5-7H4V4h16v3z"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></symbol>
+</svg>
+
+<section class="page">
+  <div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
+
+  <header class="top">
+    <div class="brand">
+      <div class="logo"><svg class="ic"><use href="#i-mic"/></svg></div>
+      <div class="brandname">声物记</div>
+    </div>
+    <span class="ver"><i></i>V1.7.0</span>
+  </header>
+
+  <div class="head">
+    <span class="step"><svg class="ic"><use href="#i-bolt"/></svg>本次更新 · 六个重点</span>
+    <h1>1.7.0<br><em>更新概览</em></h1>
+    <p class="lead">不逐条念更新日志，先说六件这版最值得试的事。</p>
+  </div>
+
+  <ul class="items">
+    <li class="it-blue">
+      <span class="icon"><svg class="ic"><use href="#i-globe"/></svg></span>
+      <div class="txt">
+        <h2>在线识别</h2>
+        <span class="dash">—</span>
+        <span class="desc">支持在线语音识别，需自行获取 Key</span>
+      </div>
+      <span class="no">01</span>
+    </li>
+    <li class="it-purple">
+      <span class="icon"><svg class="ic"><use href="#i-image"/></svg></span>
+      <div class="txt">
+        <h2>笔记生成分享图</h2>
+        <span class="dash">—</span>
+        <span class="desc">长按 AI 按钮，一键出图</span>
+      </div>
+      <span class="no">02</span>
+    </li>
+    <li class="it-red">
+      <span class="icon"><svg class="ic"><use href="#i-pin"/></svg></span>
+      <div class="txt">
+        <h2>胶囊长按置顶</h2>
+        <span class="dash">—</span>
+        <span class="desc">长按箭头置顶，红标一眼认出</span>
+      </div>
+      <span class="no">03</span>
+    </li>
+    <li class="it-green">
+      <span class="icon"><svg class="ic"><use href="#i-check"/></svg></span>
+      <div class="txt">
+        <h2>手动待办清单</h2>
+        <span class="dash">—</span>
+        <span class="desc">悬浮窗记待办打勾，带数字</span>
+      </div>
+      <span class="no">04</span>
+    </li>
+    <li class="it-teal">
+      <span class="icon"><svg class="ic"><use href="#i-wave"/></svg></span>
+      <div class="txt">
+        <h2>录音声纹动画</h2>
+        <span class="dash">—</span>
+        <span class="desc">一开录，胶囊里声纹跳动</span>
+      </div>
+      <span class="no">05</span>
+    </li>
+    <li class="it-amber">
+      <span class="icon"><svg class="ic"><use href="#i-archive"/></svg></span>
+      <div class="txt">
+        <h2>随手记归档升级</h2>
+        <span class="dash">—</span>
+        <span class="desc">活跃 / 已归档，两个标签切换</span>
+      </div>
+      <span class="no">06</span>
+    </li>
+  </ul>
+
+  <div class="more">
+    <span>以上是六个重点 · <b>还有 7 项体验优化，细节看后面几张图</b></span>
+    <svg class="ic"><use href="#i-chevron"/></svg>
+  </div>
+
+  <div class="foot"><i></i>声物记 · 离线语音随手记<i></i></div>
+</section>
+
+</body>
+</html>

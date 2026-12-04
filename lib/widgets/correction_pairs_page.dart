@@ -6,21 +6,8 @@ import '../text_processor.dart';
 import '../theme/app_theme_extension.dart';
 import '../utils/correction_learner.dart';
 
-/// 修正对列表排序模式（AppBar 排序菜单；用户排查高频错误用）
-enum PairSortMode {
-  /// 默认：错误片段长度降序（与替换链路「先长后短」一致），同长按命中次数
-  defaultOrder,
+enum PairSortMode { defaultOrder, hitCount, lastUsed }
 
-  /// 命中次数降序：哪些错误出现得最多
-  hitCount,
-
-  /// 最近命中时间降序（last_used_at 优先、空则 created_at；全无时间的老
-  /// 数据排最后）
-  lastUsed,
-}
-
-/// 纯排序比较器（表 ≤500 行，内存排序零压力）。时间串是 ISO 8601，
-/// 字典序即时间序，不做 DateTime.parse 免得坏时间串抛异常
 int compareCorrectionPairs(
   CorrectionPair a,
   CorrectionPair b,
@@ -39,17 +26,15 @@ int compareCorrectionPairs(
   }
 }
 
-/// 活跃时间（最近命中优先、缺则学习时间）降序；两侧都无时间视为同序
 int _compareActivityDesc(CorrectionPair a, CorrectionPair b) {
   final at = a.lastUsedAt ?? a.createdAt;
   final bt = b.lastUsedAt ?? b.createdAt;
   if (at == null && bt == null) return 0;
-  if (at == null) return 1; // 无时间的老数据/导入排最后
+  if (at == null) return 1;
   if (bt == null) return -1;
   return bt.compareTo(at);
 }
 
-/// ISO 时间串 → 「MM-dd HH:mm」（跨年补年份）；坏串原样返回不抛
 String formatPairTime(String? iso) {
   if (iso == null || iso.isEmpty) return '';
   final d = DateTime.tryParse(iso);
@@ -62,22 +47,9 @@ String formatPairTime(String? iso) {
   return '$ymd $hh:$mi';
 }
 
-/// 「错误-修正」学习表管理页（设置页 → 智能修正学习 → 修正对管理）。
-///
-/// 展示从用户编辑行为中学到的片段级修正对，支持：
-/// - 查看：每行「错误 → 修正」+ 命中次数 + 最近命中时间
-/// - 排序：AppBar 排序菜单——默认（错误片段长在前）/ 命中次数 / 最近命中
-///   时间，方便排查哪些错误出现得最多
-/// - 删除：单条删除（学错的对可即时清掉）；AppBar 上"清空全部"（带确认）
-/// - 升级：命中 ≥3 次的对可「加入热词」（高亮按钮），转成音素热词后
-///   发音近似的写法也自动替换；升级不动本条记录（保留学习史）
-///
-/// 导入导出不在此页：统一走设置页「数据备份与还原」全量备份
-/// （ZIP 内 correction_pairs.txt，导入合并语义），避免双入口分叉。
 class CorrectionPairsPage extends StatefulWidget {
   const CorrectionPairsPage({super.key, required this.processor});
 
-  /// 写热词必须走主实例：写盘后同步重建其内存词表，识别链路立即生效
   final TextProcessor processor;
 
   @override
@@ -104,7 +76,6 @@ class _CorrectionPairsPageState extends State<CorrectionPairsPage> {
     });
   }
 
-  /// 切排序：纯内存重排（≤500 行），不必回库重查
   void _changeSort(PairSortMode mode) {
     setState(() {
       _sortMode = mode;
@@ -112,8 +83,6 @@ class _CorrectionPairsPageState extends State<CorrectionPairsPage> {
     });
   }
 
-  /// 单条删除：学错的对即时清掉，不弹确认（删除是可预期的低风险操作，
-  /// 下次编辑保存会重新学到）
   Future<void> _deletePair(CorrectionPair pair) async {
     await DbHelper().deleteCorrectionPair(pair.error, pair.correct);
     await _refresh();
@@ -124,7 +93,6 @@ class _CorrectionPairsPageState extends State<CorrectionPairsPage> {
     }
   }
 
-  /// 清空全部：带确认弹窗（不可恢复的批量操作）
   Future<void> _clearAll() async {
     if (_pairs.isEmpty) return;
     final confirmed = await showDialog<bool>(
@@ -154,8 +122,6 @@ class _CorrectionPairsPageState extends State<CorrectionPairsPage> {
     }
   }
 
-  /// 加入热词：把「错误 → 修正」转成音素热词条目「正词 | 错词」，
-  /// 发音近似的错误写法之后会自动替换（不止字面提示）
   Future<void> _promotePair(CorrectionPair pair) async {
     final added = await widget.processor.appendHotwordPair(
       pair.correct,
@@ -305,7 +271,6 @@ class _CorrectionPairsPageState extends State<CorrectionPairsPage> {
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // 升级为音素热词：满 3 次高亮提议，删除型对（无目标词）不给
                       if (pair.correct.isNotEmpty)
                         IconButton(
                           icon: Icon(

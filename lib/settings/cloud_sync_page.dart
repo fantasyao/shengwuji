@@ -9,17 +9,11 @@ import '../sync/cloud_sync_service.dart';
 import '../sync/webdav_request_counter.dart';
 import '../text_processor.dart';
 import '../theme/app_theme_extension.dart';
-import '../utils/cloud_sync_data_version.dart'; // 待同步检测
+import '../utils/cloud_sync_data_version.dart';
 import '../widgets/neu_widgets.dart';
 import 'settings_widgets.dart';
 import 'webdav_budget_line.dart';
 
-/// 「云端同步」二级页（设置 → 云端同步）。
-///
-/// WebDAV 手动同步：日记走 v2 三方合并（编辑与删除跨端传播）；物品记录/
-/// 热词/修正对仍是新增条目双向合并。
-/// 边界：手动触发；录音文件走独立开关默认不同步
-/// （见页内说明与 docs/architecture/cloud-sync.md）。
 class CloudSyncPage extends StatefulWidget {
   const CloudSyncPage({
     super.key,
@@ -31,7 +25,6 @@ class CloudSyncPage extends StatefulWidget {
   final TextProcessor processor;
   final DbHelper dbHelper;
 
-  /// WebDAV 请求预算；为空时用本 engine 的单例（单测可注入假计数）。
   final WebDavRequestCounter? requestCounter;
 
   @override
@@ -45,10 +38,10 @@ class _CloudSyncPageState extends State<CloudSyncPage> {
   final _remotePathController = TextEditingController();
 
   bool _obscurePassword = true;
-  bool _busy = false; // 测试连接/同步共用防重入
-  bool _syncAudio = false; // 是否同步录音文件（独立即时保存，默认关）
+  bool _busy = false;
+  bool _syncAudio = false;
   String? _lastSyncText;
-  bool _hasPending = false; // 本地有变更未同步（数据版本 > 已同步快照）
+  bool _hasPending = false;
   String? _resultMessage;
   bool _resultOk = false;
   List<String> _resultDetails = const [];
@@ -67,7 +60,6 @@ class _CloudSyncPageState extends State<CloudSyncPage> {
     super.initState();
     _loadConfig();
     _loadLastSync();
-    // 悬浮窗 engine 的请求不在本 isolate 的内存里：进页读一次它的日志
     final counter = _requestCounter;
     if (counter != null) unawaited(counter.refreshOtherEngine());
   }
@@ -96,7 +88,7 @@ class _CloudSyncPageState extends State<CloudSyncPage> {
   Future<void> _loadLastSync() async {
     final info = await CloudSyncConfig.lastSyncInfo();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.reload(); // 悬浮窗 engine 可能刚 bump，防读到旧值
+    await prefs.reload();
     final pending = CloudSyncDataVersion.hasPending(
       hasLastSync: info != null,
       syncedVersion: prefs.getInt(CloudSyncDataVersion.syncedVersionKey),
@@ -333,12 +325,8 @@ class _CloudSyncPageState extends State<CloudSyncPage> {
             ),
           ),
           const SizedBox(height: 12),
-          // 录音同步开关：独立于「保存配置」按钮即时生效。默认关——WAV
-          // 约 2MB/分钟，开启意味着用户显式接受网盘流量与空间的占用
           SettingsCard(
             child: ext.isNeumorphic
-                // 拟物主题：凹槽开关（与设置页其他开关同款）；其余主题保持
-                // 历史 SwitchListTile（开关在右）布局，渲染路径零变化
                 ? NeuSwitchTile(
                     title: Text(
                       '同步录音文件',
@@ -419,7 +407,6 @@ class _CloudSyncPageState extends State<CloudSyncPage> {
     final neu = ext.isNeumorphic;
     return buildSettingsFieldShell(
       context,
-      // 拟物：标签画在凹陷外（浮动标签会压在上沿、被内阴影切半截）
       label: neu ? label : null,
       field: TextField(
         controller: controller,
@@ -427,7 +414,6 @@ class _CloudSyncPageState extends State<CloudSyncPage> {
         autocorrect: false,
         enableSuggestions: false,
         decoration: InputDecoration(
-          // 拟物主题由外层 NeuInset 提供同色凹陷底，填充会盖住内阴影
           filled: !neu,
           fillColor: ext.cardBackground,
           labelText: neu ? null : label,

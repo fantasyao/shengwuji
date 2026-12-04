@@ -3,11 +3,6 @@ import 'package:flutter/material.dart';
 import '../sync/webdav_request_counter.dart';
 import '../theme/app_theme_extension.dart';
 
-/// 云同步设置页的请求预算行：最近 30 分钟本机 WebDAV 请求数。
-///
-/// 数字来自 [WebDavRequestCounter]：主 App 与悬浮窗各记一份日志，这里显示
-/// 的是两次读取合并后的「本机合计」，所以文案必须写明只统计这台手机——
-/// 坚果云按账号限流，电脑端/其它客户端消耗的额度无法从本机看到。
 class WebDavBudgetLine extends StatelessWidget {
   const WebDavBudgetLine({super.key, required this.counter});
 

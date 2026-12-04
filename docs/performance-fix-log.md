@@ -184,6 +184,35 @@
 
 ---
 
+## 2026-11-11 · 随手记左滑归档后切 tab 卡一秒
+
+**问题回顾**（用户反馈）：随手记左滑归档，动作刚完成时点底部 tab 要卡约一秒才切过去。
+
+**根因**（两条独立的主线程占用，正好都落在划走动画之后）：
+
+1. **Dart/UI 线程**：`_archiveItem`/`_deleteItem` 收尾调 `refreshList()`（`clearParseCaches` 默认 true）——整表重查 + 清空时间实体/查询答案/物品转存三级缓存 + 每张可见卡重新排 4 个 `addPostFrameCallback` 解析、每次解析完成各 `setState` 一次整页重建（审查 4.2 未勾项「4×N 次重建」）。归档不改任何正文，这串缓存失效纯属浪费；紧随其后的 tab 点击只能排队等它跑完。
+2. **Android 主线程**：`DbHelper.archiveDiary` 触发退场移入钩子 → `DiaryMarkdownExporter.onDiaryArchived` 一串 SAF 调用（读 md、枚举 vault 根目录找文件、建/写「声物记归档」夹、删原文件；开录音导出还要整段读 wav 字节）。MethodChannel handler 在 Android 主线程执行，ContentResolver 的目录枚举/读写把触摸事件分发一起堵住——点按要等这串结束才进 Flutter。
+
+**修复方式**：
+
+- 新增 `lib/utils/diary_archive_list.dart` 的 `insertArchivedDiary`：归档成功后只在内存里把该行标 `is_archived=1`（`sort_order`/`is_pinned` 与 `archiveDiary` 同步清掉）并按 `getDiaries` 归档区口径（`created_at DESC`）插回列表末尾「已归档」块，一次 setState 收尾；不再 `refreshList`、不再清解析缓存（正文没变）。插入点用 `created_at` 字符串比较定位，与 SQLite BINARY 排序同序。
+- 删除同理：卡片已在 `onDismissed` 乐观移除，只清该行自己的解析/波纹缓存；写库没命中（行被别处删掉）才兜底 `refreshList(clearParseCaches: false)`。
+- `_archiveItem`/`_deleteItem` 取行改 `getDiaryById(id)` 单行查询，替掉 `queryAllDiaries()` 全表 `SELECT *`（审查 4.1 🔴 的删除/归档两处）。
+- `SafAccessHelper` 新增 `runAsync(result, block)`：单线程后台执行器跑 SAF，结果 `post` 回主线程回调；MainActivity 与无障碍 Service 两条通道的 `safReadText/safWrite/safDelete/safReadBinary` 全部改走它。单线程既把 I/O 挪离主线程，又保持 Dart 侧串行 await 的先后顺序（同名文件先写后删不变）。
+
+**语义变化**：
+
+- 归档/删除不再触发整页刷新：其他卡片的解析缓存与折叠展开态不再被清空（归档前是「全清」；现在只收起被归档的那张）。
+- 归档卡出现在归档区的位置与 DB 重查结果一致，不再有「先消失再回到下方」的中间等待。
+- SAF 回执线程从主线程改为后台完成后再回主线程，对 Dart 调用方透明。
+
+**验证**：新增 `test/diary_archive_list_test.dart` 6 例（块内按时间插入、比归档区都旧落末尾、无归档块追加、同 id 去重、派生字段保留且状态列被覆盖、不改入参）；`flutter analyze` 0 error、`flutter test` 1205 全过（1199 基线 + 6）、`gradle compileDebugKotlin` BUILD SUCCESSFUL。
+**真机待验**：随手记左滑归档后立刻点 tab 应即时切换；归档卡落进「已归档」块的位置与之前一致。
+
+**后续演进（2026-11-13）**：归档视图上线后主列表不再渲染归档行（见 ui-patterns.md「归档视图」），`insertArchivedDiary`「插回归档块」失去意义——`_archiveItem` 就地更新退化为从列表移除该行 + 入口行计数 +1（免全量重查的核心收益不变：不清解析缓存、不排 postFrame 级联）；工具文件与其 6 例测试删除。`_deleteItem` 归档行真删时同步入口行计数 -1。
+
+---
+
 ## 待后续批次（摘自审查文档第六节）
 
 - **第一批剩余**：Top4 existsSync、Top10 索引、Top12 recognizer 泄漏、`_convertBytesToFloat32` 三份收敛。

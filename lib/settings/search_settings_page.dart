@@ -6,9 +6,6 @@ import '../theme/app_theme_extension.dart';
 import '../utils/big_bang_search.dart';
 import 'settings_widgets.dart';
 
-/// 「大爆炸搜索」二级页：搜索引擎三选一 + 用什么浏览器打开（系统默认/已安装
-/// 浏览器单选）。浏览器列表与图标走 com.shengwuji.app/app 通道的
-/// getInstalledBrowsers / getAppIcon（契约见并行开发约定）
 class SearchSettingsPage extends StatefulWidget {
   const SearchSettingsPage({super.key});
 
@@ -21,11 +18,10 @@ class _SearchSettingsPageState extends State<SearchSettingsPage>
   static const _channel = MethodChannel('com.shengwuji.app/app');
 
   SearchEngine _engine = SearchEngine.baidu;
-  // 浏览器选择：空串 = 系统默认（包名是选择真值；名称只进 prefs 供主页摘要显示）
   String _browserPackage = '';
 
-  final Map<String, Uint8List?> _iconCache = {}; // null = 加载失败，不再重试
-  List<_BrowserApp>? _browsers; // null = 加载中
+  final Map<String, Uint8List?> _iconCache = {};
+  List<_BrowserApp>? _browsers;
   bool _loadFailed = false;
 
   @override
@@ -42,8 +38,6 @@ class _SearchSettingsPageState extends State<SearchSettingsPage>
     super.dispose();
   }
 
-  // 照 ai_app_page _AppPickerSheet 的 MIUI 兜底：ROM 层「读取应用列表」权限
-  // 弹窗首查返回空，授权回来不会重新 initState，列表为空时趁 resumed 自动重查
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed &&
@@ -153,7 +147,6 @@ class _SearchSettingsPageState extends State<SearchSettingsPage>
   }
 
   Widget _buildEngineSelector() {
-    // 显示名取 searchEngines 注册表唯一真值（lib/utils/big_bang_search.dart）
     final options = SearchEngine.values;
     return Wrap(
       spacing: 8,
@@ -177,7 +170,6 @@ class _SearchSettingsPageState extends State<SearchSettingsPage>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 系统默认恒为首行（浏览器列表加载中/失败也可选）
         _buildBrowserRow(ext, packageName: '', appName: '系统默认'),
         if (_browsers == null)
           const Padding(
@@ -198,8 +190,6 @@ class _SearchSettingsPageState extends State<SearchSettingsPage>
     );
   }
 
-  /// 空态：查询失败可重试 / 查到 0 个（ROM 权限拦截兜底，resumed 自动重查
-  /// 万一仍为空时给手动出口）——照 ai_app_page _AppPickerSheet 三分支
   Widget _buildBrowserEmptyState(AppThemeExtension ext) {
     final message = _loadFailed ? "获取浏览器列表失败，请重试" : "未获取到已安装的浏览器";
     return Padding(
@@ -264,15 +254,12 @@ class _SearchSettingsPageState extends State<SearchSettingsPage>
   }
 }
 
-/// 浏览器条目数据（Kotlin getInstalledBrowsers 返回的 Map 转出）
 class _BrowserApp {
   final String appName;
   final String packageName;
   const _BrowserApp(this.appName, this.packageName);
 }
 
-/// 浏览器图标：异步加载 PNG 字节，失败/未加载显示通用占位
-/// （照 ai_app_page _AppIcon 模式）
 class _BrowserIcon extends StatelessWidget {
   final String packageName;
   final Future<Uint8List?> Function(String) loader;

@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- 音量键无障碍服务代调音量的回退链（setStreamVolume 需要）：
+         normal 权限装包即授予、永不弹窗；部分 ROM 权限管控按此声明放行
+         （2026-11-13 vivo X200 Pro 单击调音量被静默吞排查） -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <!-- 锁屏快速录音：临时点亮屏幕 + 在锁屏之上显示 MainActivity -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- 日历权限：用于静默写入日历事件（替代闹钟 Intent） -->
@@ -229,10 +233,15 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
 
-        <!-- 无障碍服务：长按音量键触发录音 -->
+        <!-- 无障碍服务：长按音量键触发录音。
+             2026-11-14 起服务连接时自调 startForeground 升级为前台服务（specialUse），
+             满足 Android 17 后台音频强化对音量 API 的放行门槛——无可见界面/前台服务的
+             App 调 adjustVolume/setStreamVolume 会被系统静默忽略（vivo X200 Pro 实测）。
+             声明类型是 targetSdk 34+ 调 startForeground 的硬要求；subtype 供系统审计 -->
         <service
             android:name=".VolumeKeyAccessibilityService"
             android:exported="false"
+            android:foregroundServiceType="specialUse"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -240,6 +249,9 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="volume_key_gestures" />
         </service>
 
         <!-- 闹钟广播接收器 -->

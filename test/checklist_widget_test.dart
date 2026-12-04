@@ -29,10 +29,29 @@ void main() {
     );
   }
 
-  testWidgets('itemCount 只统计清单行', (tester) async {
+  testWidgets('itemCount = 总行数（折叠判定与混合内容渲染同源）', (tester) async {
     expect(ChecklistWidget.itemCount(content6), 6);
-    expect(ChecklistWidget.itemCount('- [ ] 牛奶\n普通文本行\n- [x] 鸡蛋'), 2);
-    expect(ChecklistWidget.itemCount('没有清单'), 0);
+    // 2026-11-07 混合内容改造：清单行与普通行都占一行，旧行为（只数清单行）
+    // 会让混排正文不触发折叠
+    expect(ChecklistWidget.itemCount('- [ ] 牛奶\n普通文本行\n- [x] 鸡蛋'), 3);
+    expect(ChecklistWidget.itemCount('没有清单'), 1);
+  });
+
+  testWidgets('混合内容：普通行原样渲染不丢，点清单行回调原始行索引', (tester) async {
+    final toggled = <int>[];
+    await pumpChecklist(
+      tester,
+      content: '普通开头行\n- [ ] 牛奶\n\n- [x] 鸡蛋\n普通结尾行',
+      onToggle: toggled.add,
+    );
+    // 普通行不再被过滤吞掉（旧实现整段丢失）
+    expect(find.text('普通开头行'), findsOneWidget);
+    expect(find.text('普通结尾行'), findsOneWidget);
+    expect(find.text('牛奶'), findsOneWidget);
+    expect(find.text('鸡蛋'), findsOneWidget);
+    // 点「鸡蛋」（原始行索引 3）回调 3 而非「第几个清单项」
+    await tester.tap(find.text('鸡蛋'));
+    expect(toggled, [3]);
   });
 
   testWidgets('不传 maxItems 渲染全部条目', (tester) async {

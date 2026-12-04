@@ -140,7 +140,7 @@ void main() {
     expect(events, ['start']);
     final border = currentBorder(tester);
     expect(border, isNotNull, reason: '拖动态出现白色描边视觉');
-    expect(border?.top.width, 1.5, reason: '拖动态描边比静置态（1dp）加粗');
+    expect(border?.top.width, 2.0, reason: '拖动态描边比静置态（1.5dp）加粗');
     expect(currentOpacity(tester), 1.0, reason: '拖动态满不透明');
   });
 

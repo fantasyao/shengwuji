@@ -1,18 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme_extension.dart';
 
-/// 日记卡片底部：播放/暂停 + 响度波纹进度条。
-///
-/// 设计要点：
-/// - **不实时 seek**：audioplayers 在 Android 上 seek() 有 50-200ms 延迟，
-///   实时拖动会队列堆积、爆音、游标抖动。改为「拖动期间本地预览（_dragFraction）
-///   + 松手/单击才调一次 onSeek」。
-/// - **ValueListenableBuilder 配合**：父级传入的 position/duration/isPlaying 来自
-///   页面级 `ValueNotifier<PlaybackState>`，~5Hz 高频更新只走 notifier，不走 setState。
-///   本组件内部除了拖动局部 setState，不会因 position 流引发重建。
-/// - **CustomPainter.shouldRepaint 精细比较**：identical(peaks) + playedFraction + 颜色。
-///   非活动卡（isActive=false）position 始终 0 → fraction 0 → shouldRepaint 返回 false。
-/// - **duration==0 时禁手势**：未知总时长无法 seek，但保留 onTogglePlay（仍可点播放）。
 class DiaryPlayBar extends StatefulWidget {
   final bool isActive;
   final Duration position;
@@ -41,7 +29,7 @@ class DiaryPlayBar extends StatefulWidget {
 
 class _DiaryPlayBarState extends State<DiaryPlayBar> {
   bool _isDragging = false;
-  double _dragFraction = 0.0; // 拖动期间用这个，忽略父级 position
+  double _dragFraction = 0.0;
 
   double get _effectiveFraction {
     final totalMs = widget.duration.inMilliseconds;
@@ -62,7 +50,6 @@ class _DiaryPlayBarState extends State<DiaryPlayBar> {
   @override
   Widget build(BuildContext context) {
     final ext = AppThemeExtension.of(context);
-    // LayoutBuilder：拿整行宽度以决定窄屏（maxWidth<=180）隐藏尾部时间文本
     return RepaintBoundary(
       child: LayoutBuilder(
         builder: (ctx, constraints) {
@@ -70,24 +57,35 @@ class _DiaryPlayBarState extends State<DiaryPlayBar> {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // 小播放/暂停图标（取代原圆形大按钮）
               SizedBox(
                 width: 28,
                 height: 28,
                 child: IconButton(
                   padding: EdgeInsets.zero,
                   iconSize: 18,
-                  icon: Icon(
-                    widget.isPlaying
-                        ? Icons.pause_rounded
-                        : Icons.play_arrow_rounded,
-                    color: ext.primary,
+                  icon: Container(
+                    width: 26,
+                    height: 26,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: ext.primary.withValues(alpha: 0.32),
+                        width: 1.2,
+                      ),
+                    ),
+                    child: Icon(
+                      widget.isPlaying
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      size: 18,
+                      color: ext.primary,
+                    ),
                   ),
                   onPressed: widget.onTogglePlay,
                 ),
               ),
               const SizedBox(width: 6),
-              // 波纹 + 进度区域
               Expanded(
                 child: SizedBox(
                   height: 24,
@@ -159,21 +157,12 @@ class _DiaryPlayBarState extends State<DiaryPlayBar> {
   }
 }
 
-/// m:ss 时间格式化
 String _formatPos(Duration d) {
   final m = d.inMinutes;
   final s = d.inSeconds.remainder(60);
   return '$m:${s.toString().padLeft(2, '0')}';
 }
 
-/// 波纹 + 进度绘制器。
-///
-/// 分层（顺序决定 z-order）：
-/// 1. 未播放柱：textHint × alpha 0.35
-/// 2. 已播放柱（下标 < playedFraction×n）：primary 覆盖
-/// 3. 游标竖线（1.5dp 宽）：primaryDark
-///
-/// **静态**：不做浮动动画，避免与 5Hz position 流叠加引起频繁重绘。
 class _WaveformPainter extends CustomPainter {
   final List<double>? peaks;
   final double playedFraction;
@@ -200,7 +189,6 @@ class _WaveformPainter extends CustomPainter {
     final frac = playedFraction.clamp(0.0, 1.0);
 
     if (n == 0) {
-      // 无波纹数据：纯色进度条（背景 hint + 已播放 primary + 游标）
       final bgPaint = Paint()..color = hintColor.withValues(alpha: 0.35);
       _drawBar(canvas, Rect.fromLTWH(0, midY - 1.5, w, 3), bgPaint);
       final playedW = w * frac;
@@ -212,7 +200,6 @@ class _WaveformPainter extends CustomPainter {
       return;
     }
 
-    // 每柱宽度（含 1dp 间隙）
     const gap = 1.0;
     final barW = (w - gap * (n - 1)) / n;
     if (barW <= 0) return;
@@ -240,7 +227,6 @@ class _WaveformPainter extends CustomPainter {
 
   void _drawCursor(Canvas canvas, double x, double midY) {
     final cursorPaint = Paint()..color = cursorColor;
-    // 1.5dp 宽 × 12dp 高的竖线，居中于 midY
     canvas.drawRect(Rect.fromLTWH(x - 0.75, midY - 6, 1.5, 12), cursorPaint);
   }
 

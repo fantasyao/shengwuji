@@ -14,5 +14,12 @@ class ShengwujiApplication : Application() {
             .edit()
             .putBoolean("flutter.is_recording", false)
             .apply()
+        // 调试模式 logcat 抓取续跑（开关真值源 = Dart 侧 prefs）。放在进程入口
+        // 而非 MainActivity.onCreate：无障碍服务单独拉起进程（不开 App）时
+        // 音量键链路的日志也要抓得到。内部全吞异常，绝不让启动挂掉。
+        DebugLogCapture.resumeIfEnabled(this)
+        // 录音输入「自动」档的距离传感器常驻监听（缓存状态，录音时零等待）。
+        // 放进程入口而非 Activity：无障碍服务单独拉起进程时也要生效。
+        ProximitySensor.ensureStarted(this)
     }
 }

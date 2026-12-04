@@ -78,7 +78,7 @@
 
 ### 模式 D：数据库访问
 
-- [ ] 🔴 `db_helper.dart:459` + 调用点 `diary_tab.dart:1126/2211/2260`：删除/归档/转存前 `queryAllDiaries()`（全表 SELECT * + ORDER BY）再 `firstWhere` 找一行。→ DbHelper 加 `getDiaryById(id, {columns})`。
+- [ ] 🔴 `db_helper.dart:459` + 调用点 `diary_tab.dart:1126/2211/2260`：删除/归档/转存前 `queryAllDiaries()`（全表 SELECT * + ORDER BY）再 `firstWhere` 找一行。→ DbHelper 加 `getDiaryById(id, {columns})`。（2026-11-11 删除/归档两处已改 `getDiaryById` 单行查；转存路径仍走全表）
 - [ ] 🟡 `db_helper.dart:32` 建表无任何索引：`ORDER BY is_archived ASC, created_at DESC`（主列表高频）与未导出查询都走全表扫描+排序。→ migration 加 `CREATE INDEX idx_diary_created ON diary(is_archived, created_at)`；搜索需求大可评估 FTS5。
 - [ ] 🟡 `diary_tab.dart:846` 导出循环逐条 `markDiaryExported`（每条一个事务 = 一次 fsync，500 条 = 500 次）。→ batch 或 `UPDATE ... WHERE id IN (...)`。
 - [ ] 🟡 `overlay/overlay_data_client.dart:15` `SELECT * FROM diary` 无 LIMIT 含全部已归档行。→ 加 LIMIT/分页或排除归档。

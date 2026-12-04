@@ -4,42 +4,23 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
-/// 云同步 v2 协议（与电脑端 `shengwuji_desktop/lib/sync` 同一份契约）。
-///
-/// v1 的 diary.json 只做「新增并集」，手机端 P1 无法传播编辑/删除；v2 用
-/// `v2/notes.json`（带 updated_at）+ `v2/tombstones.json` 做三方合并：
-/// - 基线哈希（上次成功同步的载荷指纹）+ LWW 判断谁改过
-/// - 墓碑传播删除，晚于墓碑的编辑允许复活
-/// - 未知字段/附件/标签原样透传，手机写回时不能丢掉电脑端数据
-///
-/// 本文件只做编解码与数据模型（纯函数，单测覆盖 test/sync_v2_test.dart）；
-/// 裁决在 sync_v2_merge.dart，编排在 cloud_sync_service.dart。
-
 const int kV2ProtocolVersion = 2;
 const int kV2MinReaderVersion = 2;
 
-/// 双方都改过且时间相差不超过 5 分钟时给输家留冲突副本（与电脑端一致）
 const Duration kV2ConflictWindow = Duration(minutes: 5);
 
-// ==================== 时间工具 ====================
-
-/// v2 协议时间：UTC、带 `Z`
 String formatUtcIso(int milliseconds) => DateTime.fromMillisecondsSinceEpoch(
   milliseconds,
   isUtc: true,
 ).toIso8601String();
 
-/// 手机本地展示/落库时间：本地时间、无 `Z`（与既有 created_at 逐字一致）
 String formatLocalIso(int milliseconds) =>
     DateTime.fromMillisecondsSinceEpoch(milliseconds).toIso8601String();
 
-/// 任意 ISO 字符串 → UTC 毫秒；空/坏值返回 null
 int? parseIsoMillis(Object? value) {
   if (value is! String || value.trim().isEmpty) return null;
   return DateTime.tryParse(value.trim())?.toUtc().millisecondsSinceEpoch;
 }
-
-// ==================== v2 笔记 ====================
 
 class V2Attachment {
   const V2Attachment({
@@ -61,7 +42,6 @@ class V2Attachment {
   final String origin;
   final String? sha256;
 
-  /// 展示名 / 远端文件名（basename）
   final String? name;
   final String? mimeType;
   final int? byteSize;
@@ -69,15 +49,12 @@ class V2Attachment {
   final int sortOrder;
   final int rev;
 
-  /// 协议不认识的附件字段，原样带回
   final Map<String, dynamic> extras;
 
   bool get isAudio => kind == 'audio';
 
   bool get isImage => kind == 'image';
 
-  /// 与电脑端 SyncNote.payloadHash 一致的附件指纹：音频按文件名（下载后
-  /// 回填的 sha 不算变化），其它按内容哈希
   String get payloadKey {
     if (isAudio && name != null && name!.isNotEmpty) return 'audio:$name';
     return '$kind:${sha256 ?? name ?? ''}';
@@ -188,6 +165,7 @@ class V2Note {
     this.mark,
     this.archived = false,
     this.locked = false,
+    this.pinned = false,
     this.sortOrder,
     this.rev = 1,
     this.tags = const [],
@@ -202,19 +180,18 @@ class V2Note {
   final String? mark;
   final bool archived;
   final bool locked;
+
+  final bool pinned;
+
   final int? sortOrder;
   final int rev;
 
-  /// 电脑端用户标签 uuid 集合（手机端不解析，只透传）
   final List<dynamic> tags;
 
-  /// 完整附件集合（手机端只管理音频，电脑端图片等原样透传）
   final List<V2Attachment> attachments;
 
-  /// 协议不认识的字段
   final Map<String, dynamic> extras;
 
-  /// 三方合并的载荷指纹（与电脑端 SyncNote.payloadHash 同算法）
   late final String payloadHash = _computePayloadHash();
 
   String _computePayloadHash() {
@@ -228,6 +205,7 @@ class V2Note {
       mark,
       archived,
       locked,
+      pinned,
       sortOrder,
       attachmentKeys,
       [
@@ -272,13 +250,13 @@ class V2Note {
     'mark',
     'archived',
     'locked',
+    'pinned',
     'sort_order',
     'tags',
     'attachments',
     'extras',
   };
 
-  /// 解析一条 v2 note；身份/正文/时间缺失返回 null（坏行跳过）
   static V2Note? fromRaw(Map<String, dynamic> raw) {
     final uuid = (raw['uuid'] as String?)?.trim() ?? '';
     final content = raw['content'];
@@ -320,8 +298,6 @@ class V2Note {
       }
     }
 
-    // v1 的 audio / duration 并入附件（与电脑端 normalizeAudio 同语义）：
-    // 两边只有一份事实，v1 投影时再从附件反写，下载后回填 sha 不影响指纹
     final rawAudio = extras.remove('audio');
     final rawDuration = extras.remove('duration');
     final audioName = rawAudio is String ? _safeBaseName(rawAudio) : '';
@@ -329,8 +305,7 @@ class V2Note {
     final audioIndex = attachments.indexWhere((item) => item.isAudio);
     if (audioIndex >= 0) {
       final current = attachments[audioIndex];
-      final name =
-          current.name ?? (audioName.isEmpty ? null : audioName);
+      final name = current.name ?? (audioName.isEmpty ? null : audioName);
       final duration = current.durationMs ?? durationMs;
       final mime = current.mimeType ?? _audioMimeType(name);
       if (name != current.name ||
@@ -363,6 +338,7 @@ class V2Note {
       mark: raw['mark'] is String ? raw['mark'] as String : null,
       archived: raw['archived'] == true || raw['archived'] == 1,
       locked: raw['locked'] == true || raw['locked'] == 1,
+      pinned: raw['pinned'] == true || raw['pinned'] == 1,
       sortOrder: raw['sort_order'] is num
           ? (raw['sort_order'] as num).toInt()
           : null,
@@ -382,6 +358,7 @@ class V2Note {
     'mark': mark,
     'archived': archived,
     'locked': locked,
+    'pinned': pinned,
     'sort_order': sortOrder,
     'tags': tags,
     'attachments': [for (final item in attachments) item.toJson()],
@@ -399,12 +376,9 @@ class V2NotesParseResult {
   final List<V2Note> notes;
   final int skipped;
 
-  /// notes.json 顶层的其它字段，写回时保留
   final Map<String, dynamic> topExtras;
 }
 
-/// 解析 v2/notes.json。文件不存在（null/空）返回空结果；顶层结构坏了抛
-/// FormatException（调用方中止同步，绝不把坏文件当空快照覆盖）
 V2NotesParseResult parseNotesV2(String? raw) {
   if (raw == null || raw.trim().isEmpty) {
     return const V2NotesParseResult(notes: [], skipped: 0);
@@ -436,8 +410,13 @@ V2NotesParseResult parseNotesV2(String? raw) {
   }
   final topExtras = <String, dynamic>{
     for (final entry in map.entries)
-      if (!const {'format', 'version', 'generated_at', 'device_id', 'notes'}
-          .contains(entry.key))
+      if (!const {
+        'format',
+        'version',
+        'generated_at',
+        'device_id',
+        'notes',
+      }.contains(entry.key))
         entry.key: entry.value,
   };
   return V2NotesParseResult(
@@ -463,8 +442,6 @@ Map<String, dynamic> encodeNotesV2({
   };
 }
 
-// ==================== v2 墓碑 ====================
-
 class V2Tombstone {
   const V2Tombstone({
     required this.uuid,
@@ -488,17 +465,13 @@ class V2TombstonesParseResult {
 
   final Map<String, V2Tombstone> tombstones;
 
-  /// entity != 'note' 的其它条目（未来版本扩展），原样写回
   final List<Map<String, dynamic>> preservedRows;
   final Map<String, dynamic> topExtras;
 }
 
 V2TombstonesParseResult parseTombstonesV2(String? raw) {
   if (raw == null || raw.trim().isEmpty) {
-    return const V2TombstonesParseResult(
-      tombstones: {},
-      preservedRows: [],
-    );
+    return const V2TombstonesParseResult(tombstones: {}, preservedRows: []);
   }
   final decoded = jsonDecode(raw);
   if (decoded is! Map) {
@@ -507,10 +480,7 @@ V2TombstonesParseResult parseTombstonesV2(String? raw) {
   final map = decoded.map((key, value) => MapEntry(key.toString(), value));
   final rawTombstones = map['tombstones'];
   if (rawTombstones is! List) {
-    return const V2TombstonesParseResult(
-      tombstones: {},
-      preservedRows: [],
-    );
+    return const V2TombstonesParseResult(tombstones: {}, preservedRows: []);
   }
   final tombstones = <String, V2Tombstone>{};
   final preserved = <Map<String, dynamic>>[];
@@ -533,8 +503,12 @@ V2TombstonesParseResult parseTombstonesV2(String? raw) {
   }
   final topExtras = <String, dynamic>{
     for (final entry in map.entries)
-      if (!const {'format', 'version', 'generated_at', 'tombstones'}
-          .contains(entry.key))
+      if (!const {
+        'format',
+        'version',
+        'generated_at',
+        'tombstones',
+      }.contains(entry.key))
         entry.key: entry.value,
   };
   return V2TombstonesParseResult(
@@ -571,8 +545,6 @@ Map<String, dynamic> encodeTombstonesV2({
   };
 }
 
-// ==================== v2 manifest ====================
-
 class V2Manifest {
   const V2Manifest({
     required this.raw,
@@ -586,7 +558,6 @@ class V2Manifest {
   final int minReaderVersion;
   final Map<String, dynamic> writers;
 
-  /// 文件不存在返回 null；结构坏了抛 FormatException（不猜规则）
   static V2Manifest? tryParse(String? raw) {
     if (raw == null || raw.trim().isEmpty) return null;
     final decoded = jsonDecode(raw);
@@ -603,19 +574,17 @@ class V2Manifest {
           ? (map['min_reader_version'] as num).toInt()
           : 1,
       writers: map['writers'] is Map
-          ? (map['writers'] as Map)
-                .map((key, value) => MapEntry(key.toString(), value))
+          ? (map['writers'] as Map).map(
+              (key, value) => MapEntry(key.toString(), value),
+            )
           : <String, dynamic>{},
     );
   }
 
-  /// 远端要求的最低读取版本高于本机支持 → 中止（绝不写入新命名空间）
   void ensureSupported() {
     if (protocolVersion > kV2ProtocolVersion ||
         minReaderVersion > kV2MinReaderVersion) {
-      throw FormatException(
-        '远端同步协议版本较高（v$protocolVersion），请升级 App 后再同步',
-      );
+      throw FormatException('远端同步协议版本较高（v$protocolVersion），请升级 App 后再同步');
     }
   }
 }
@@ -644,8 +613,6 @@ Map<String, dynamic> encodeManifestV2({
   };
 }
 
-/// 判断两个 JSON 文本除指定顶层字段与本机 writers.last_seen 外是否一致。
-/// 用于「内容没变就不 PUT」，避免每次同步都刷新 ETag 触发电脑端额外同步
 bool sameV2Content(
   Object? previous,
   Map<String, dynamic> next, {
@@ -659,9 +626,6 @@ bool sameV2Content(
   );
 }
 
-/// 通用 JSON 值比较：递归排序对象键后再比序列化结果——键序与空白差异不算
-/// 变更。**数组顺序参与比较**（行序变了按「有变更」处理：宁可多 PUT 一次，
-/// 也不把真有差异的内容当成没变）。任一侧为 null 按不一致处理。
 bool sameJsonContent(Object? a, Object? b) {
   if (a == null || b == null) return false;
   return jsonEncode(_sortJson(a)) == jsonEncode(_sortJson(b));
@@ -680,8 +644,7 @@ Map<String, dynamic> _normalizeForCompare(
   final writers = map['writers'];
   if (writers is Map) {
     final copy = <String, dynamic>{
-      for (final entry in writers.entries)
-        entry.key.toString(): entry.value,
+      for (final entry in writers.entries) entry.key.toString(): entry.value,
     };
     final self = copy[deviceId];
     if (self is Map) {
@@ -704,18 +667,6 @@ Object? _sortJson(Object? value) {
   return value;
 }
 
-// ==================== 本地行 → v2 笔记 ====================
-
-/// 手机本地 diary 行 + 透传元数据 → 参与合并/上传的 v2 笔记。
-///
-/// 手机端只管理正文/时间/标注/归档/锁定/排序与自己的录音；电脑端的图片
-/// 附件、标签、未知字段来自 meta，原样保留。
-/// - meta 为 null 表示手机新建、尚未同步过的笔记
-/// - [seed]：同 uuid 的远端 v2 笔记。手机首次接 v2 时 meta 还不存在，
-///   若不复用远端标签/图片/未知字段，双方载荷差异会被 LWW 误判成「手机
-///   改过」，把电脑端数据覆盖掉
-/// - 有本机录音时重建音频附件（稳定 uuid 与电脑端一致），并丢掉元数据里
-///   同 kind 但不同文件名的旧音频，避免换录音后云端留幽灵
 V2Note noteFromDiaryRow(
   Map<String, dynamic> row, {
   Map<String, dynamic>? meta,
@@ -724,8 +675,9 @@ V2Note noteFromDiaryRow(
   final uuid = (row['sync_uuid'] as String?) ?? '';
   final createdAtMs =
       parseIsoMillis(row['created_at']) ??
-      DateTime.tryParse((row['created_at'] as String?) ?? '')
-          ?.millisecondsSinceEpoch ??
+      DateTime.tryParse(
+        (row['created_at'] as String?) ?? '',
+      )?.millisecondsSinceEpoch ??
       0;
   final updatedAtMs = (row['updated_at'] as int?) ?? createdAtMs;
 
@@ -746,9 +698,7 @@ V2Note noteFromDiaryRow(
       ? ''
       : p.basename(audioPath);
   if (audioName.isNotEmpty) {
-    attachments.removeWhere(
-      (item) => item.isAudio && item.name != audioName,
-    );
+    attachments.removeWhere((item) => item.isAudio && item.name != audioName);
     final durationMs = row['duration'] is int
         ? (row['duration'] as int) * 1000
         : null;
@@ -783,15 +733,17 @@ V2Note noteFromDiaryRow(
     mark: row['tag'] as String?,
     archived: (row['is_archived'] as int? ?? 0) != 0,
     locked: (row['is_locked'] as int? ?? 0) != 0,
+    pinned: (row['is_pinned'] as int? ?? 0) != 0,
     sortOrder: row['sort_order'] as int?,
-    rev: meta != null && meta['rev'] is int ? meta['rev'] as int : (seed?.rev ?? 1),
+    rev: meta != null && meta['rev'] is int
+        ? meta['rev'] as int
+        : (seed?.rev ?? 1),
     tags: tags,
     attachments: attachments,
     extras: extras,
   );
 }
 
-/// v2 笔记 → 本地 diary 行（applySyncV2Notes 入参形状）
 Map<String, dynamic> diaryRowFromV2Note(V2Note note) => {
   'sync_uuid': note.uuid,
   'content': note.content,
@@ -801,12 +753,12 @@ Map<String, dynamic> diaryRowFromV2Note(V2Note note) => {
       : null,
   'is_archived': note.archived ? 1 : 0,
   'is_locked': note.locked ? 1 : 0,
+  'is_pinned': note.archived ? 0 : (note.pinned ? 1 : 0),
   'tag': note.mark,
   'sort_order': note.archived ? null : note.sortOrder,
   'updated_at': note.updatedAtMs,
 };
 
-/// v2 笔记 → sync_note_meta 行；baseHash 为本次同步后的新基线
 Map<String, dynamic> metaRowFromV2Note(V2Note note, {String? baseHash}) => {
   'note_uuid': note.uuid,
   'base_hash': baseHash ?? note.payloadHash,
@@ -827,11 +779,8 @@ V2Attachment? _firstAudio(V2Note note) {
   return audios.isEmpty ? null : audios.first;
 }
 
-/// 与电脑端 SyncCodec.audioAttachmentUuid 完全一致的稳定 v5 id
-String audioAttachmentUuid(String noteUuid, String syncName) => const Uuid().v5(
-  Namespace.url.value,
-  'shengwuji/audio/$noteUuid/$syncName',
-);
+String audioAttachmentUuid(String noteUuid, String syncName) =>
+    const Uuid().v5(Namespace.url.value, 'shengwuji/audio/$noteUuid/$syncName');
 
 List<dynamic> _decodeJsonList(Object? raw) {
   if (raw is! String || raw.trim().isEmpty) return [];
@@ -894,14 +843,12 @@ String? _audioMimeType(String? name) {
   }
 }
 
-/// 远端字段里的文件名只取 basename，防路径穿越（同电脑端 safeBaseName）
 String _safeBaseName(String value) {
   final trimmed = value.trim();
   if (trimmed.isEmpty) return '';
   return trimmed.split(RegExp(r'[/\\]')).last;
 }
 
-/// v1 duration 是秒（兼容字符串与毫秒级旧数据由电脑端处理，这里同口径）
 int? _durationToMs(Object? value) {
   final seconds = value is num
       ? value.toDouble()

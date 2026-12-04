@@ -81,4 +81,34 @@ void main() {
     expect(prefs.getBool('diary_item_transfer_enabled'), isFalse);
     expect(prefs.getBool('diary_query_answer_enabled'), isFalse);
   });
+
+  testWidgets('图片分享分组：署名输入 600ms 防抖落盘', (tester) async {
+    await pumpPage(tester);
+
+    // 新分组渲染
+    expect(find.text('图片分享'), findsOneWidget);
+    final field = find.byKey(const Key('shareNicknameField'));
+    expect(field, findsOneWidget);
+
+    // 输入后未过防抖窗口：不落盘
+    await tester.enterText(field, '青云');
+    await tester.pump();
+    var prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('share_image_nickname'), isNull);
+
+    // 推进假时钟过 600ms 防抖窗口：落盘
+    await tester.pump(const Duration(milliseconds: 700));
+    prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('share_image_nickname'), '青云');
+  });
+
+  testWidgets('分享图署名：启动时回填已存昵称', (tester) async {
+    SharedPreferences.setMockInitialValues({'share_image_nickname': '老用户'});
+    await pumpPage(tester);
+
+    final controller = tester.widget<TextField>(
+      find.byKey(const Key('shareNicknameField')),
+    );
+    expect(controller.controller!.text, '老用户');
+  });
 }

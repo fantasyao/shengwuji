@@ -49,7 +49,7 @@ void main() {
 
   testWidgets('未解锁未试用：三按钮并存 + 安卓 ID/邮箱信息行', (tester) async {
     await openDialog(tester);
-    expect(find.text('扫码支付 ¥5 解锁'), findsOneWidget);
+    expect(find.text('扫码支付 ¥5 起解锁'), findsOneWidget);
     expect(find.text('输入授权码解锁'), findsOneWidget);
     expect(find.text('先免费试用 7 天'), findsOneWidget);
     expect(find.textContaining('fantasyao@foxmail.com'), findsOneWidget);

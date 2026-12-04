@@ -5,11 +5,12 @@ import 'package:record_platform_interface/record_platform_interface.dart';
 import 'package:shengwuji_app/overlay/overlay_constants.dart';
 import 'package:shengwuji_app/overlay/overlay_voice_memo.dart';
 import 'package:shengwuji_app/overlay/widgets/overlay_voice_memo_bar.dart';
+import 'package:shengwuji_app/overlay/widgets/voice_memo_capsule_shell.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 语音速记录音胶囊（性能审查 Top8 回归）：
-/// 红点闪烁（录音态）与三点跳动（转写态）两个动画控制器改为随分支挂载/销毁，
-/// 任一时刻只有一个在转——不用的那个不再空转驱动逐帧；可见动画一帧不变。
+/// 语音速记录音胶囊：
+/// 录音态已去掉闪烁红点，计时前 10 秒隐藏、到点淡入且只占固定槽宽；
+/// 转写态三点跳动控制器随分支挂载/销毁，离开转写即释放，不空转驱动逐帧。
 ///
 /// 事件语义：胶囊切换依赖父层重建（生产中 OverlayHome 监听 controller 后
 /// setState；测试里用重新 pumpWidget 等价模拟）。查找全部限定在胶囊子树内
@@ -85,17 +86,22 @@ void main() {
     WidgetTester tester,
     OverlayVoiceMemoController c, {
     bool dockLeft = false,
+    VoiceMemoCapsuleStyle capsuleStyle = VoiceMemoCapsuleStyle.black,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: OverlayVoiceMemoBar(controller: c, dockLeft: dockLeft),
+          body: OverlayVoiceMemoBar(
+            controller: c,
+            dockLeft: dockLeft,
+            capsuleStyle: capsuleStyle,
+          ),
         ),
       ),
     );
   }
 
-  testWidgets('录音态：红点闪烁动画在跑，无「转写中」', (tester) async {
+  testWidgets('录音态：红点已移除，计时前 10 秒隐藏', (tester) async {
     final c = OverlayVoiceMemoController()
       ..setStateForTest(OverlayVoiceMemoState.recording);
     await pumpBar(tester, c);
@@ -106,24 +112,110 @@ void main() {
       findsNothing,
       reason: '录音态不渲染转写胶囊',
     );
-    final fade = find.descendant(
-      of: bar,
-      matching: find.byType(FadeTransition),
+    expect(
+      find.descendant(
+        of: bar,
+        matching: find.ancestor(
+          of: find.text('0:00'),
+          matching: find.byType(FadeTransition),
+        ),
+      ),
+      findsOneWidget,
+      reason: '胶囊内唯一淡入动画属于计时，红点闪烁动画已删除',
     );
-    expect(fade, findsOneWidget, reason: '红点闪烁 = 胶囊内唯一 FadeTransition');
-    final t1 = tester.widget<FadeTransition>(fade).opacity.value;
+    expect(
+      tester
+          .widget<AnimatedOpacity>(
+            find.descendant(of: bar, matching: find.byType(AnimatedOpacity)),
+          )
+          .opacity,
+      0,
+      reason: '开录 10 秒内计时不可见',
+    );
+    final clockSlot = tester
+        .widgetList<AnimatedContainer>(
+          find.ancestor(
+            of: find.text('0:00'),
+            matching: find.byType(AnimatedContainer),
+          ),
+        )
+        .first;
+    expect(clockSlot.constraints?.maxWidth, 0, reason: '计时槽为零宽，声纹占满内容区');
     await tester.pump(const Duration(milliseconds: 150));
-    final t2 = tester.widget<FadeTransition>(fade).opacity.value;
-    expect(t2, isNot(t1), reason: '录音态红点闪烁动画持续运行');
+    expect(
+      tester
+          .widget<AnimatedOpacity>(
+            find.descendant(of: bar, matching: find.byType(AnimatedOpacity)),
+          )
+          .opacity,
+      0,
+      reason: '10 秒前不会因重建提前显形',
+    );
   });
 
-  testWidgets('录音→转写：胶囊切换，红点动画随分支销毁、三点跳动接管', (tester) async {
+  testWidgets('10 秒后计时淡入：13 号字、70% 透明度、槽宽让位', (tester) async {
     final c = OverlayVoiceMemoController()
-      ..setStateForTest(OverlayVoiceMemoState.recording);
+      ..setStateForTest(OverlayVoiceMemoState.recording)
+      ..setElapsedForTest(10);
+    await pumpBar(tester, c);
+    await tester.pump();
+
+    final clock = find.descendant(of: bar, matching: find.text('0:10'));
+    expect(clock, findsOneWidget);
+    expect(
+      tester
+          .widget<AnimatedOpacity>(
+            find.descendant(of: bar, matching: find.byType(AnimatedOpacity)),
+          )
+          .opacity,
+      1,
+      reason: '到 10 秒后计时开始淡入',
+    );
+    final style = tester.widget<Text>(clock).style!;
+    expect(style.fontSize, 13, reason: '计时字号降到 13');
+    expect(style.color!.a, closeTo(0.7, 0.01), reason: '计时白色 70%');
+    final clockSlot = tester
+        .widgetList<AnimatedContainer>(
+          find.ancestor(of: clock, matching: find.byType(AnimatedContainer)),
+        )
+        .first;
+    expect(
+      clockSlot.constraints?.maxWidth,
+      OverlayConstants.voiceMemoTimerSlotWidth,
+      reason: '计时出现后占用固定槽宽，声纹只收掉最旧柱',
+    );
+
+    // 冲完 600ms 淡入/让位动画，确认无溢出或异常
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('9.9 秒仍不显示计时（阈值边界）', (tester) async {
+    final c = OverlayVoiceMemoController()
+      ..setStateForTest(OverlayVoiceMemoState.recording)
+      ..setElapsedForTest(9.9);
+    await pumpBar(tester, c);
+    await tester.pump();
+
+    expect(
+      tester
+          .widget<AnimatedOpacity>(
+            find.descendant(of: bar, matching: find.byType(AnimatedOpacity)),
+          )
+          .opacity,
+      0,
+      reason: '未到 10 秒保持隐藏',
+    );
+  });
+
+  testWidgets('录音→转写：胶囊切换，计时随分支卸载、三点跳动接管', (tester) async {
+    final c = OverlayVoiceMemoController()
+      ..setStateForTest(OverlayVoiceMemoState.recording)
+      ..setElapsedForTest(12);
     await pumpBar(tester, c);
     await tester.pump();
     expect(
-      find.descendant(of: bar, matching: find.byType(FadeTransition)),
+      find.descendant(of: bar, matching: find.byType(AnimatedOpacity)),
       findsOneWidget,
     );
 
@@ -136,9 +228,9 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: bar, matching: find.byType(FadeTransition)),
+      find.descendant(of: bar, matching: find.byType(AnimatedOpacity)),
       findsNothing,
-      reason: '录音胶囊卸载，红点闪烁控制器随分支销毁',
+      reason: '录音胶囊卸载，计时一起消失',
     );
 
     // 三点跳动：三个 Transform 的 y 偏移随帧变化（波浪相位推进）
@@ -155,7 +247,7 @@ void main() {
     expect(y2, isNot(y1), reason: '转写态三点跳动动画持续运行');
   });
 
-  testWidgets('转写→录音：切回红点闪烁，三点动画随分支销毁', (tester) async {
+  testWidgets('转写→录音：三点动画随分支销毁，计时重新从隐藏开始', (tester) async {
     final c = OverlayVoiceMemoController()
       ..setStateForTest(OverlayVoiceMemoState.transcribing);
     await pumpBar(tester, c);
@@ -176,9 +268,13 @@ void main() {
       reason: '转写胶囊卸载，三点跳动控制器随分支销毁',
     );
     expect(
-      find.descendant(of: bar, matching: find.byType(FadeTransition)),
-      findsOneWidget,
-      reason: '切回红点闪烁',
+      tester
+          .widget<AnimatedOpacity>(
+            find.descendant(of: bar, matching: find.byType(AnimatedOpacity)),
+          )
+          .opacity,
+      0,
+      reason: '新一次录音计时重新从隐藏开始',
     );
   });
 
@@ -251,6 +347,59 @@ void main() {
     );
   });
 
+  testWidgets('计时贴内容内边距（右停靠，不随胶囊变宽漂移）', (tester) async {
+    final c = OverlayVoiceMemoController()
+      ..setStateForTest(OverlayVoiceMemoState.recording)
+      ..setElapsedForTest(12);
+    await pumpBar(tester, c);
+    await tester.pump();
+
+    final clockSlot = find
+        .ancestor(
+          of: find.text('0:12'),
+          matching: find.byType(AnimatedContainer),
+        )
+        .first;
+    final slot = tester.getRect(clockSlot);
+    final capsule = tester.getRect(
+      find.descendant(of: bar, matching: find.byType(AnimatedContainer)).first,
+    );
+    expect(
+      slot.left - capsule.left,
+      closeTo(OverlayConstants.voiceMemoContentInset, 0.5),
+      reason: '右停靠：计时槽左边距 = 内容内边距，胶囊变宽也不漂移',
+    );
+    expect(
+      slot.width,
+      OverlayConstants.voiceMemoTimerSlotWidth,
+      reason: '计时槽固定宽，增宽的宽度留给声纹',
+    );
+  });
+
+  testWidgets('计时镜像：左停靠时距胶囊右缘同样为内容边距', (tester) async {
+    final c = OverlayVoiceMemoController()
+      ..setStateForTest(OverlayVoiceMemoState.recording)
+      ..setElapsedForTest(12);
+    await pumpBar(tester, c, dockLeft: true);
+    await tester.pump();
+
+    final clockSlot = find
+        .ancestor(
+          of: find.text('0:12'),
+          matching: find.byType(AnimatedContainer),
+        )
+        .first;
+    final slot = tester.getRect(clockSlot);
+    final capsule = tester.getRect(
+      find.descendant(of: bar, matching: find.byType(AnimatedContainer)).first,
+    );
+    expect(
+      capsule.right - slot.right,
+      closeTo(OverlayConstants.voiceMemoContentInset, 0.5),
+      reason: '左停靠镜像后计时仍距胶囊本体右缘一个内容内边距',
+    );
+  });
+
   testWidgets('转写态：无停止按钮（仅录音阶段展示）', (tester) async {
     final c = OverlayVoiceMemoController()
       ..setStateForTest(OverlayVoiceMemoState.transcribing);
@@ -304,7 +453,8 @@ void main() {
     expect(
       hapticCalls.single.arguments['type'],
       'tick',
-      reason: '「开始嗡、停止清脆」定版（2026-09-17）：停止档 tick，与 Kotlin '
+      reason:
+          '「开始嗡、停止清脆」定版（2026-09-17）：停止档 tick，与 Kotlin '
           'toggle 停录的 performHaptic("tick") 同档',
     );
 
@@ -462,6 +612,174 @@ void main() {
       find.descendant(of: bar, matching: find.text('再次长按音量上键，停止并转写')),
       findsNothing,
       reason: '转写已无法中断，提示无意义不展示',
+    );
+  });
+
+  test('录音胶囊配色解析：缺省/坏串黑色，blue 命中蓝色，蓝色取卡片默认蓝', () {
+    expect(
+      OverlayConstants.parseVoiceMemoCapsuleStyle(null),
+      VoiceMemoCapsuleStyle.black,
+    );
+    expect(
+      OverlayConstants.parseVoiceMemoCapsuleStyle('blue'),
+      VoiceMemoCapsuleStyle.blue,
+    );
+    expect(
+      OverlayConstants.parseVoiceMemoCapsuleStyle('red'),
+      VoiceMemoCapsuleStyle.black,
+    );
+    expect(
+      VoiceMemoCapsuleStyle.blue.backgroundColor,
+      OverlayConstants.defaultCardColor,
+      reason: '蓝色与笔记卡片默认蓝同源',
+    );
+    expect(
+      VoiceMemoCapsuleStyle.blue.borderColor,
+      OverlayConstants.voiceMemoBlueBorderColor,
+    );
+    expect(VoiceMemoCapsuleStyle.black.borderColor, isNull);
+    expect(VoiceMemoCapsuleStyle.black.backgroundColor.a, closeTo(0.72, 0.01));
+  });
+
+  testWidgets('蓝色胶囊：外壳取蓝色样式；黑色保持黑色（底色/描边/阴影统一由外壳画笔绘制）', (tester) async {
+    final c = OverlayVoiceMemoController()
+      ..setStateForTest(OverlayVoiceMemoState.recording);
+    await pumpBar(tester, c, capsuleStyle: VoiceMemoCapsuleStyle.blue);
+    await tester.pump();
+
+    VoiceMemoCapsuleShell shell() => tester.widget<VoiceMemoCapsuleShell>(
+      find.descendant(of: bar, matching: find.byType(VoiceMemoCapsuleShell)),
+    );
+
+    expect(shell().capsuleStyle, VoiceMemoCapsuleStyle.blue);
+    expect(shell().dockLeft, isFalse);
+    expect(
+      tester
+          .widget<AnimatedContainer>(
+            find
+                .descendant(of: bar, matching: find.byType(AnimatedContainer))
+                .first,
+          )
+          .decoration,
+      isNull,
+      reason: '胶囊不再叠 BoxDecoration，形状与阴影走外壳画笔',
+    );
+
+    await pumpBar(tester, c);
+    await tester.pump();
+    expect(shell().capsuleStyle, VoiceMemoCapsuleStyle.black);
+  });
+
+  testWidgets('蓝色胶囊：停止提示与转写胶囊同步换色', (tester) async {
+    final c = OverlayVoiceMemoController()
+      ..setStateForTest(OverlayVoiceMemoState.recording)
+      ..setShowStopHintForTest(true);
+    await pumpBar(tester, c, capsuleStyle: VoiceMemoCapsuleStyle.blue);
+    await tester.pump();
+
+    final hint = find.descendant(
+      of: bar,
+      matching: find.text('再次长按音量上键，停止并转写'),
+    );
+    final hintDecoration =
+        tester
+                .widget<Container>(
+                  find
+                      .ancestor(of: hint, matching: find.byType(Container))
+                      .first,
+                )
+                .decoration
+            as BoxDecoration;
+    expect(hintDecoration.color, OverlayConstants.defaultCardColor);
+    expect(
+      (hintDecoration.border as Border).top.color,
+      OverlayConstants.voiceMemoBlueBorderColor,
+    );
+
+    c.setStateForTest(OverlayVoiceMemoState.transcribing);
+    await pumpBar(tester, c, capsuleStyle: VoiceMemoCapsuleStyle.blue);
+    await tester.pump();
+    expect(
+      tester
+          .widget<VoiceMemoCapsuleShell>(
+            find.descendant(
+              of: bar,
+              matching: find.byType(VoiceMemoCapsuleShell),
+            ),
+          )
+          .capsuleStyle,
+      VoiceMemoCapsuleStyle.blue,
+    );
+  });
+
+  test('胶囊尾巴路径：尖端压住停靠侧、中轴 5dp、高度不变', () {
+    const size = Size(300, 44);
+    final left = buildVoiceMemoCapsulePath(size, dockLeft: true);
+    final leftBounds = left.getBounds();
+    expect(
+      leftBounds.left,
+      closeTo(-OverlayConstants.voiceMemoTailReach, 0.01),
+      reason: '左侧停靠时尾巴伸向屏幕边缘',
+    );
+    expect(leftBounds.top, closeTo(0, 0.01), reason: '尾巴不向上撑高');
+    expect(leftBounds.bottom, closeTo(size.height, 0.01), reason: '尾巴不向下撑高');
+    expect(leftBounds.right, closeTo(size.width, 0.01));
+    expect(left.contains(Offset(-4.5, 22)), isTrue, reason: '尖端在中轴高度');
+    expect(left.contains(Offset(-4.5, 10)), isFalse, reason: '尖尾只在正中凸起，不上窜成下摆');
+    expect(left.contains(const Offset(6, 22)), isTrue, reason: '胶囊本体保持完整');
+  });
+
+  test('胶囊尾巴路径：右侧停靠镜像，短胶囊与转写胶囊同样平齐', () {
+    const size = Size(300, 44);
+    final right = buildVoiceMemoCapsulePath(size, dockLeft: false);
+    final rightBounds = right.getBounds();
+    expect(
+      rightBounds.right,
+      closeTo(size.width + OverlayConstants.voiceMemoTailReach, 0.01),
+    );
+    expect(rightBounds.left, closeTo(0, 0.01));
+    expect(rightBounds.top, closeTo(0, 0.01));
+    expect(rightBounds.bottom, closeTo(size.height, 0.01));
+    expect(right.contains(const Offset(302.5, 22)), isTrue);
+    expect(right.contains(const Offset(300, 10)), isFalse);
+    expect(right.contains(const Offset(294, 22)), isTrue);
+
+    for (final width in [140.0, 150.0, 300.0]) {
+      final path = buildVoiceMemoCapsulePath(Size(width, 44), dockLeft: true);
+      final bounds = path.getBounds();
+      expect(bounds.top, closeTo(0, 0.01));
+      expect(bounds.bottom, closeTo(44, 0.01));
+      expect(bounds.left, closeTo(-5, 0.01));
+      expect(
+        path.contains(const Offset(-4.5, 22)),
+        isTrue,
+        reason: '尾巴高度与胶囊宽度无关',
+      );
+    }
+  });
+
+  testWidgets('录音与转写共用同一外壳：状态切换不丢尾巴', (tester) async {
+    final c = OverlayVoiceMemoController()
+      ..setStateForTest(OverlayVoiceMemoState.recording);
+    await pumpBar(tester, c, dockLeft: true);
+    await tester.pump();
+    expect(find.byType(VoiceMemoCapsuleShell), findsOneWidget);
+    expect(
+      tester
+          .widget<VoiceMemoCapsuleShell>(find.byType(VoiceMemoCapsuleShell))
+          .dockLeft,
+      isTrue,
+    );
+
+    c.setStateForTest(OverlayVoiceMemoState.transcribing);
+    await pumpBar(tester, c, dockLeft: true);
+    await tester.pump();
+    expect(find.byType(VoiceMemoCapsuleShell), findsOneWidget);
+    expect(
+      tester
+          .widget<VoiceMemoCapsuleShell>(find.byType(VoiceMemoCapsuleShell))
+          .dockLeft,
+      isTrue,
     );
   });
 }
